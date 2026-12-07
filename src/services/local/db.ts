@@ -1,0 +1,62 @@
+export const DB_VERSION = 1
+
+export type StoreName = 'notes' | 'folders'
+
+export const databaseName = (uid: string) => `sanctuary-${uid}`
+
+/**
+ * Upgrade steps run in order, one per version. A step may only ADD things.
+ * Never delete or recreate a store here: an upgrade must not be able to erase notes.
+ * Milestone 3 adds step 2 (sync queue), for example.
+ */
+type Migration = (db: IDBDatabase, tx: IDBTransaction) => void
+
+const MIGRATIONS: Record<number, Migration> = {
+  1: (db) => {
+    const notes = db.createObjectStore('notes', { keyPath: 'id' })
+    notes.createIndex('updated_at', 'updated_at')
+    notes.createIndex('folder_id', 'folder_id')
+    const folders = db.createObjectStore('folders', { keyPath: 'id' })
+    folders.createIndex('parent_id', 'parent_id')
+  },
+}
+
+export function runMigrations(db: IDBDatabase, tx: IDBTransaction, oldVersion: number, newVersion: number) {
+  for (let v = oldVersion + 1; v <= newVersion; v++) MIGRATIONS[v]?.(db, tx)
+}
+
+const open = new Map<string, Promise<IDBDatabase>>()
+
+/** Opens (and if needed migrates) the database for one account. Cached per account. */
+export function openUserDatabase(uid: string, version = DB_VERSION): Promise<IDBDatabase> {
+  const key = `${uid}@${version}`
+  const cached = open.get(key)
+  if (cached) return cached
+  const promise = new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open(databaseName(uid), version)
+    request.onupgradeneeded = (event) => {
+      runMigrations(request.result, request.transaction!, event.oldVersion, event.newVersion ?? version)
+    }
+    request.onsuccess = () => {
+      const db = request.result
+      // If another tab upgrades the schema, let go so it is not blocked.
+      db.onversionchange = () => {
+        db.close()
+        open.delete(key)
+      }
+      resolve(db)
+    }
+    request.onerror = () => reject(request.error ?? new Error('Could not open the local database.'))
+    request.onblocked = () => reject(new Error('The local database is busy. Close other Sanctuary tabs and try again.'))
+  })
+  promise.catch(() => open.delete(key))
+  open.set(key, promise)
+  return promise
+}
+
+/** Test helper and sign-out safety: close handles without deleting any data. */
+export async function closeAllDatabases(): Promise<void> {
+  const dbs = await Promise.all([...open.values()].map((p) => p.catch(() => null)))
+  dbs.forEach((db) => db?.close())
+  open.clear()
+}
