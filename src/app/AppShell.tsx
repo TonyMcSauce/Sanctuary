@@ -152,7 +152,12 @@ function MobileTopBar() {
     <header className="flex items-center justify-between pb-2 pt-[calc(0.75rem+var(--safe-top))] md:hidden">
       <Wordmark size={32} />
       <div className="flex items-center gap-0.5">
-        <span title={online ? 'Online' : 'Offline'} className={cn('mr-1.5 size-2 rounded-full', online ? 'bg-ok' : 'bg-warn')} />
+        {!online && (
+          <span className="mr-2 inline-flex items-center gap-1.5 text-[0.75rem] font-medium text-warn">
+            <span className="size-2 rounded-full bg-warn" />
+            Offline
+          </span>
+        )}
         <NavLink to="/library" aria-label="Library" className="grid size-10 place-items-center rounded-full text-ink-2 hover:bg-accent-soft">
           <LibraryIcon size={21} />
         </NavLink>
@@ -221,17 +226,38 @@ const CREATE_OPTIONS = [
   { label: 'Journal entry', icon: <JournalIcon />, milestone: 4 },
 ]
 
+/** True while the person is scrolling down, so floating controls can get out of the way of content. */
+function useScrollingDown(): boolean {
+  const [down, setDown] = useState(false)
+  useEffect(() => {
+    let last = window.scrollY
+    const onScroll = () => {
+      const y = window.scrollY
+      const delta = y - last
+      if (y < 80) setDown(false)
+      else if (delta > 8) setDown(true)
+      else if (delta < -8) setDown(false)
+      last = y
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+  return down
+}
+
 function CreateFab() {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
+  const hidden = useScrollingDown()
   return (
     <>
       <motion.button
         aria-label="Create"
         onClick={() => setOpen(true)}
+        animate={{ y: hidden ? 96 : 0, opacity: hidden ? 0 : 1 }}
         whileTap={{ scale: 0.92 }}
-        whileHover={{ scale: 1.05 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+        tabIndex={hidden ? -1 : 0}
         className="fixed bottom-[calc(5.25rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-full bg-accent text-accent-fg shadow-[0_6px_18px_-4px_rgb(0_0_0/0.35)] md:bottom-8 md:right-8"
       >
         <PlusIcon size={26} />
