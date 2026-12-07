@@ -1,10 +1,16 @@
 import { getAllRecords, getMeta, getOutbox, getRecord, setMeta, syncTransaction, type OutboxEntry } from '@/services/local'
-import { MAX_PUSH_ITEMS, META_KEYS, TASK_FIELD_KEYS, type FolderWire, type NoteMeta, type NoteWire, type PullResponse, type PushResponse, type TaskFields, type TaskWire, type WithSeq } from './protocol'
+import type { VaultKeyRecord } from '@/services/crypto/types'
+import { MAX_PUSH_ITEMS, MAX_VAULT_PUSH_ITEMS, META_KEYS, TASK_FIELD_KEYS, type FolderWire, type NoteMeta, type NoteWire, type PullResponse, type PushResponse, type TaskFields, type TaskWire, type VaultItemWire, type VaultKeyRequest, type VaultKeyResponse, type WithSeq } from './protocol'
 
 /** Local record shapes the engine reads. Kept structural so this file does not depend on the Notes module. */
 type LocalNote = NoteWire & { owner_id: string; synced_rev: number; synced_meta?: NoteMeta; edit_id: string }
 type LocalFolder = FolderWire & { owner_id: string }
 type LocalTask = TaskWire & { owner_id: string; synced_fields?: TaskFields }
+/** `version` here is the server version this device last saw (0 until the first upload). The content is ciphertext. */
+export type LocalVaultItem = Omit<VaultItemWire, 'version'> & { owner_id: string; synced_version: number }
+export type LocalVaultConflict = Omit<VaultItemWire, 'version'> & { owner_id: string }
+export const VAULT_KEY_META = 'vault_key'
+const toWireVaultItem = (v: LocalVaultItem): VaultItemWire => ({ id: v.id, key_id: v.key_id, kind: v.kind, version: v.synced_version, created_at: v.created_at, updated_at: v.updated_at, deleted_at: v.deleted_at, iv: v.iv, ct: v.ct })
 
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'unavailable' | 'error'
 
@@ -229,10 +235,10 @@ export class SyncEngine {
     for (let round = 0; round < 200; round++) {
       const entries = (await getOutbox(db)).filter((e) => !this.refused.has(e.key)).sort((a, b) => a.n - b.n)
       if (entries.length === 0) break
-      const batch = { notes: [] as { entry: OutboxEntry; record: LocalNote }[], folders: [] as { entry: OutboxEntry; record: LocalFolder }[], tasks: [] as { entry: OutboxEntry; record: LocalTask }[] }
+      const batch = { notes: [] as { entry: OutboxEntry; record: LocalNote }[], folders: [] as { entry: OutboxEntry; record: LocalFolder }[], tasks: [] as { entry: OutboxEntry; record: LocalTask }[], vault: [] as { entry: OutboxEntry; record: LocalVaultItem }[] }
       let bytes = 0
       for (const entry of entries) {
-        if (batch.notes.length >= MAX_PUSH_ITEMS || batch.folders.length >= MAX_PUSH_ITEMS || batch.tasks.length >= MAX_PUSH_ITEMS || bytes > MAX_PUSH_BYTES) break
+        if (batch.notes.length >= MAX_PUSH_ITEMS || batch.folders.length >= MAX_PUSH_ITEMS || batch.tasks.length >= MAX_PUSH_ITEMS || batch.vault.length >= MAX_VAULT_PUSH_ITEMS || bytes > MAX_PUSH_BYTES) break
         if (entry.store === 'notes') {
           const record = await getRecord<LocalNote>(db, 'notes', entry.id)
           if (record) {
@@ -241,6 +247,13 @@ export class SyncEngine {
             batch.notes.push({ entry, record })
           }
           else await syncTransaction(db, 'notes', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
+        } else if (entry.store === 'vault_items') {
+          const record = await getRecord<LocalVaultItem>(db, 'vault_items', entry.id)
+          if (record) {
+            bytes += record.ct.length
+            if (batch.vault.length > 0 && bytes > MAX_PUSH_BYTES) break
+            batch.vault.push({ entry, record })
+          } else await syncTransaction(db, 'vault_items', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
         } else if (entry.store === 'tasks') {
           const record = await getRecord<LocalTask>(db, 'tasks', entry.id)
           if (record) batch.tasks.push({ entry, record })
@@ -251,7 +264,7 @@ export class SyncEngine {
           else await syncTransaction(db, 'folders', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
         }
       }
-      if (batch.notes.length === 0 && batch.folders.length === 0 && batch.tasks.length === 0) continue
+      if (batch.notes.length === 0 && batch.folders.length === 0 && batch.tasks.length === 0 && batch.vault.length === 0) continue
 
       const response = await this.request<PushResponse>('/api/sync/push', {
         method: 'POST',
@@ -259,6 +272,7 @@ export class SyncEngine {
           notes: batch.notes.map((b) => ({ record: toWireNote(b.record), base_rev: b.record.synced_rev ?? 0, meta: metaChanges(b.record) })),
           folders: batch.folders.map((b) => ({ record: toWireFolder(b.record) })),
           tasks: batch.tasks.map((b) => ({ record: toWireTask(b.record), fields: taskChanges(b.record) })),
+          ...(batch.vault.length ? { vault_items: batch.vault.map((b) => ({ record: toWireVaultItem(b.record), base_version: b.record.synced_version })) } : {}),
         }),
       })
       for (const sent of batch.folders) {
@@ -273,6 +287,15 @@ export class SyncEngine {
           const unchanged = entry?.n === sent.entry.n
           return unchanged ? { record: { ...current, ...server }, clearOutbox: true } : {}
         })
+        changed = true
+      }
+      for (const sent of batch.vault) {
+        const result = (response.vault_items ?? []).find((r) => r.id === sent.record.id)
+        if (!result || result.status === 'rejected' || !result.record) {
+          this.refused.add(sent.entry.key)
+          continue
+        }
+        await this.applyPushedVault(db, sent, result.status, stripSeq(result.record))
         changed = true
       }
       for (const sent of batch.tasks) {
@@ -301,6 +324,22 @@ export class SyncEngine {
       }
     }
     return changed
+  }
+
+  private async applyPushedVault(db: IDBDatabase, sent: { entry: OutboxEntry; record: LocalVaultItem }, status: 'ok' | 'conflict', server: VaultItemWire) {
+    await syncTransaction<LocalVaultItem>(db, 'vault_items', sent.record.id, (current, entry) => {
+      if (!current) return { clearOutbox: entry?.n === sent.entry.n }
+      const unchanged = entry?.n === sent.entry.n
+      if (status === 'ok') {
+        // Accepted. If it was edited again while uploading, keep the newer ciphertext and its place in the queue.
+        return unchanged ? { record: { ...current, synced_version: server.version }, clearOutbox: true } : { record: { ...current, synced_version: server.version } }
+      }
+      // Someone else changed it first. We cannot merge ciphertext, and the vault may be locked, so park this
+      // device's copy under its original id. The next unlock turns it into a "Conflicted copy".
+      const { synced_version: _v, ...copy } = sent.record
+      const adopted: LocalVaultItem = { ...current, ...server, owner_id: current.owner_id, synced_version: server.version }
+      return { record: adopted, clearOutbox: true, extra: [{ store: 'vault_conflicts', record: { ...copy, id: sent.record.id } }] }
+    })
   }
 
   private async applyPushed(db: IDBDatabase, sent: { entry: OutboxEntry; record: LocalNote }, status: 'ok' | 'conflict', server: NoteWire) {
@@ -345,9 +384,11 @@ export class SyncEngine {
     let cursor = (await getMeta<number>(db, CURSOR)) ?? 0
     for (let page = 0; page < 500; page++) {
       const res = await this.request<PullResponse>(`/api/sync/pull?since=${cursor}&limit=100`)
+      if (res.vault_key) changed = (await this.applyVaultKey(db, res.vault_key.record)) || changed
       for (const f of res.folders) changed = (await this.applyFolder(db, f)) || changed
       for (const n of res.notes) changed = (await this.applyNote(db, n)) || changed
       for (const t of res.tasks ?? []) changed = (await this.applyTask(db, t)) || changed
+      for (const v of res.vault_items ?? []) changed = (await this.applyVaultItem(db, v)) || changed
       cursor = res.cursor
       await setMeta(db, CURSOR, cursor)
       if (!res.more) break
@@ -381,6 +422,36 @@ export class SyncEngine {
     return wrote
   }
 
+  private async applyVaultItem(db: IDBDatabase, remote: WithSeq<VaultItemWire>): Promise<boolean> {
+    const server = stripSeq(remote)
+    let wrote = false
+    await syncTransaction<LocalVaultItem>(db, 'vault_items', remote.id, (current, entry) => {
+      if (entry) return {}
+      if (current && current.synced_version === server.version) return {}
+      wrote = true
+      const { version, ...rest } = server
+      return { record: { ...rest, owner_id: this.o.uid, synced_version: version } }
+    })
+    return wrote
+  }
+
+  /**
+   * The wrapped vault key arrived. A different key id means the vault was reset on another device:
+   * everything encrypted under the old key is unreadable for good, so it is removed here too.
+   */
+  private async applyVaultKey(db: IDBDatabase, remote: VaultKeyRecord): Promise<boolean> {
+    const local = await getMeta<VaultKeyRecord>(db, VAULT_KEY_META)
+    if (local && local.key_id === remote.key_id && local.key_version >= remote.key_version) return false
+    if (local && local.key_id !== remote.key_id) await purgeVaultData(db)
+    await setMeta(db, VAULT_KEY_META, remote)
+    return true
+  }
+
+  /** Create, change or reset the wrapped vault key. Needs a connection: this is what keeps two devices from making two vaults. */
+  async vaultKey(req: VaultKeyRequest): Promise<VaultKeyResponse> {
+    return this.request<VaultKeyResponse>('/api/vault/key', { method: 'POST', body: JSON.stringify(req) })
+  }
+
   private async applyFolder(db: IDBDatabase, remote: WithSeq<FolderWire>): Promise<boolean> {
     const server = stripSeq(remote)
     let wrote = false
@@ -404,4 +475,24 @@ export class SyncEngine {
     const db = this.o.getDb()
     return db ? getAllRecords<LocalNote>(db, 'notes') : []
   }
+}
+
+/** Remove every vault item, parked conflict and queued vault upload from this device. */
+export async function purgeVaultData(db: IDBDatabase): Promise<void> {
+  const tx = db.transaction(['vault_items', 'vault_conflicts', 'outbox'], 'readwrite')
+  tx.objectStore('vault_items').clear()
+  tx.objectStore('vault_conflicts').clear()
+  const outbox = tx.objectStore('outbox')
+  const request = outbox.openCursor()
+  request.onsuccess = () => {
+    const cursor = request.result
+    if (!cursor) return
+    if ((cursor.value as OutboxEntry).store === 'vault_items') cursor.delete()
+    cursor.continue()
+  }
+  await new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error)
+  })
 }

@@ -1,6 +1,6 @@
-export const DB_VERSION = 3
+export const DB_VERSION = 4
 
-export type StoreName = 'notes' | 'folders' | 'tasks'
+export type StoreName = 'notes' | 'folders' | 'tasks' | 'vault_items' | 'vault_conflicts'
 
 /** `instance` only exists so tests can run two "devices" for one account. */
 export const databaseName = (uid: string, instance = '') => `sanctuary-${uid}${instance ? `~${instance}` : ''}`
@@ -54,6 +54,13 @@ MIGRATIONS[3] = (db, tx) => {
     if (record.kind === undefined) cursor.update({ ...record, kind: 'note', entry_date: record.entry_date ?? null, mood: record.mood ?? null })
     cursor.continue()
   }
+}
+
+MIGRATIONS[4] = (db) => {
+  // The private vault. Items are stored as ciphertext only. `vault_conflicts` holds a ciphertext copy that
+  // lost a sync race while the vault was locked, until the next unlock can turn it into a "Conflicted copy".
+  db.createObjectStore('vault_items', { keyPath: 'id' })
+  db.createObjectStore('vault_conflicts', { keyPath: 'id' })
 }
 
 export function runMigrations(db: IDBDatabase, tx: IDBTransaction, oldVersion: number, newVersion: number) {
