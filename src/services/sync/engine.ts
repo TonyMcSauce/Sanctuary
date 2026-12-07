@@ -1,0 +1,339 @@
+import { getAllRecords, getMeta, getOutbox, getRecord, setMeta, syncTransaction, type OutboxEntry } from '@/services/local'
+import { MAX_PUSH_ITEMS, META_KEYS, type FolderWire, type NoteMeta, type NoteWire, type PullResponse, type PushResponse, type WithSeq } from './protocol'
+
+/** Local record shapes the engine reads. Kept structural so this file does not depend on the Notes module. */
+type LocalNote = NoteWire & { owner_id: string; synced_rev: number; synced_meta?: NoteMeta }
+type LocalFolder = FolderWire & { owner_id: string }
+
+export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'unavailable' | 'error'
+
+export interface SyncSnapshot {
+  status: SyncStatus
+  /** ISO time of the last run that finished without errors. */
+  lastSyncAt: string | null
+  /** Changes on this device that the cloud has not confirmed yet. */
+  pending: number
+  message: string | null
+}
+
+export interface SyncOptions {
+  uid: string
+  getDb: () => IDBDatabase | null
+  getToken: (forceRefresh?: boolean) => Promise<string | null>
+  /** Called after the engine changed local records, so the UI can reload them. */
+  onChanged: () => Promise<void> | void
+  fetchFn?: typeof fetch
+  isOnline?: () => boolean
+  newId?: () => string
+  now?: () => string
+}
+
+class Unavailable extends Error {}
+class AuthFailed extends Error {}
+
+const CURSOR = 'cursor'
+const LAST_SYNC = 'last_sync_at'
+
+const toWireNote = (n: LocalNote): NoteWire => ({
+  id: n.id, version: n.version, content_rev: n.content_rev, created_at: n.created_at, updated_at: n.updated_at, deleted_at: n.deleted_at,
+  purged_at: n.purged_at ?? null, title: n.title, content: n.content, plain_text: n.plain_text, folder_id: n.folder_id, tags: n.tags, favourite: n.favourite, pinned: n.pinned,
+})
+const toWireFolder = (f: LocalFolder): FolderWire => ({
+  id: f.id, version: f.version, created_at: f.created_at, updated_at: f.updated_at, deleted_at: f.deleted_at, name: f.name, parent_id: f.parent_id,
+})
+const pickMeta = (n: NoteMeta): NoteMeta => ({ deleted_at: n.deleted_at, purged_at: n.purged_at ?? null, folder_id: n.folder_id, tags: n.tags, favourite: n.favourite, pinned: n.pinned })
+
+/** Only the organising fields that differ from what the cloud last confirmed. A note never uploaded sends all of them. */
+function metaChanges(n: LocalNote): Partial<NoteMeta> {
+  const now = pickMeta(n)
+  const base = n.synced_meta
+  if (!base) return now
+  const out: Partial<NoteMeta> = {}
+  for (const key of META_KEYS) if (JSON.stringify(now[key]) !== JSON.stringify(base[key])) (out as Record<string, unknown>)[key] = now[key]
+  return out
+}
+
+const stripSeq = <T extends { seq: number }>({ seq: _seq, ...rest }: T) => rest as Omit<T, 'seq'>
+
+/**
+ * Pushes this device's queued changes, then pulls everyone else's. Writes never wait for it:
+ * if the network, the Worker or the account is unavailable, the app keeps working locally and
+ * the queue simply waits.
+ */
+export class SyncEngine {
+  private snapshot: SyncSnapshot = { status: 'idle', lastSyncAt: null, pending: 0, message: null }
+  private listeners = new Set<() => void>()
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private interval: ReturnType<typeof setInterval> | null = null
+  private running: Promise<void> | null = null
+  private failures = 0
+  /** Records the server refused. Skipped until the next page load so they cannot loop forever. */
+  private refused = new Set<string>()
+  private stopped = false
+  private cleanup: (() => void)[] = []
+
+  constructor(private readonly o: SyncOptions) {}
+
+  subscribe = (l: () => void) => {
+    this.listeners.add(l)
+    return () => this.listeners.delete(l)
+  }
+  getSnapshot = () => this.snapshot
+
+  private set(patch: Partial<SyncSnapshot>) {
+    this.snapshot = { ...this.snapshot, ...patch }
+    this.listeners.forEach((l) => l())
+  }
+
+  private online = () => (this.o.isOnline ? this.o.isOnline() : typeof navigator === 'undefined' || navigator.onLine)
+
+  start() {
+    const trigger = () => this.schedule(500)
+    const onVisible = () => document.visibilityState === 'visible' && trigger()
+    window.addEventListener('online', trigger)
+    window.addEventListener('offline', () => this.set({ status: 'offline' }))
+    document.addEventListener('visibilitychange', onVisible)
+    this.interval = setInterval(() => this.schedule(0), 60_000)
+    this.cleanup.push(() => {
+      window.removeEventListener('online', trigger)
+      document.removeEventListener('visibilitychange', onVisible)
+    })
+    void this.loadMeta().then(() => this.schedule(300))
+  }
+
+  stop() {
+    this.stopped = true
+    if (this.timer) clearTimeout(this.timer)
+    if (this.interval) clearInterval(this.interval)
+    this.cleanup.forEach((c) => c())
+    this.listeners.clear()
+  }
+
+  private async loadMeta() {
+    const db = this.o.getDb()
+    if (!db) return
+    const [last, outbox] = await Promise.all([getMeta<string>(db, LAST_SYNC), getOutbox(db)])
+    this.set({ lastSyncAt: last ?? null, pending: outbox.length })
+  }
+
+  /** Ask for a sync soon. Many calls in a row collapse into one. */
+  schedule(delay = 3000) {
+    if (this.stopped) return
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = setTimeout(() => void this.syncNow(), delay)
+    void this.refreshPending()
+  }
+
+  async refreshPending() {
+    const db = this.o.getDb()
+    if (db) this.set({ pending: (await getOutbox(db)).length })
+  }
+
+  /** Run one full cycle. Safe to call at any time and from several tabs: only one runs. */
+  syncNow(): Promise<void> {
+    if (this.running) return this.running
+    const run = async () => {
+      const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+      if (!locks) return this.cycle()
+      await locks.request(`sanctuary-sync-${this.o.uid}`, { ifAvailable: true }, async (lock) => {
+        if (lock) await this.cycle()
+      })
+    }
+    this.running = run().finally(() => {
+      this.running = null
+    })
+    return this.running
+  }
+
+  private async cycle() {
+    const db = this.o.getDb()
+    if (!db || this.stopped) return
+    if (!this.online()) {
+      this.set({ status: 'offline' })
+      return
+    }
+    this.set({ status: 'syncing', message: null })
+    try {
+      let changed = await this.pushAll(db)
+      changed = (await this.pullAll(db)) || changed
+      const stamp = (this.o.now ?? (() => new Date().toISOString()))()
+      await setMeta(db, LAST_SYNC, stamp)
+      this.failures = 0
+      this.set({ status: 'idle', lastSyncAt: stamp, message: this.refused.size ? 'Some changes could not be uploaded.' : null })
+      if (changed) await this.o.onChanged()
+    } catch (error) {
+      if (error instanceof Unavailable) {
+        this.set({ status: 'unavailable', message: 'Cloud sync is not available right now. Your notes are safe on this device.' })
+      } else if (error instanceof AuthFailed) {
+        this.set({ status: 'error', message: 'Please sign in again to resume sync.' })
+      } else if (error instanceof TypeError) {
+        this.set({ status: 'offline', message: null })
+      } else {
+        this.failures++
+        this.set({ status: 'error', message: 'Sync hit a problem and will try again shortly.' })
+        this.schedule(Math.min(300_000, 5_000 * 2 ** this.failures))
+      }
+    } finally {
+      await this.refreshPending()
+    }
+  }
+
+  // ----- network -----
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const doFetch = this.o.fetchFn ?? fetch
+    for (const force of [false, true]) {
+      const token = await this.o.getToken(force)
+      if (!token) throw new AuthFailed()
+      const res = await doFetch(path, { ...init, headers: { ...(init.headers ?? {}), authorization: `Bearer ${token}`, 'content-type': 'application/json' } })
+      if (res.status === 401 && !force) continue
+      if (res.status === 401) throw new AuthFailed()
+      const type = res.headers.get('content-type') ?? ''
+      // The app shell answers unknown paths with HTML. That means there is no API here.
+      if (!type.includes('application/json') || res.status === 404) throw new Unavailable()
+      if (!res.ok) throw new Error(`Sync request failed (${res.status})`)
+      return (await res.json()) as T
+    }
+    throw new AuthFailed()
+  }
+
+  // ----- push -----
+
+  private async pushAll(db: IDBDatabase): Promise<boolean> {
+    let changed = false
+    for (let round = 0; round < 200; round++) {
+      const entries = (await getOutbox(db)).filter((e) => !this.refused.has(e.key)).sort((a, b) => a.n - b.n)
+      if (entries.length === 0) break
+      const batch = { notes: [] as { entry: OutboxEntry; record: LocalNote }[], folders: [] as { entry: OutboxEntry; record: LocalFolder }[] }
+      for (const entry of entries) {
+        if (batch.notes.length >= MAX_PUSH_ITEMS || batch.folders.length >= MAX_PUSH_ITEMS) break
+        if (entry.store === 'notes') {
+          const record = await getRecord<LocalNote>(db, 'notes', entry.id)
+          if (record) batch.notes.push({ entry, record })
+          else await syncTransaction(db, 'notes', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
+        } else {
+          const record = await getRecord<LocalFolder>(db, 'folders', entry.id)
+          if (record) batch.folders.push({ entry, record })
+          else await syncTransaction(db, 'folders', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
+        }
+      }
+      if (batch.notes.length === 0 && batch.folders.length === 0) continue
+
+      const response = await this.request<PushResponse>('/api/sync/push', {
+        method: 'POST',
+        body: JSON.stringify({
+          notes: batch.notes.map((b) => ({ record: toWireNote(b.record), base_rev: b.record.synced_rev ?? 0, meta: metaChanges(b.record) })),
+          folders: batch.folders.map((b) => ({ record: toWireFolder(b.record) })),
+        }),
+      })
+      for (const sent of batch.folders) {
+        const result = response.folders.find((r) => r.id === sent.record.id)
+        if (!result || result.status === 'rejected' || !result.record) {
+          this.refused.add(sent.entry.key)
+          continue
+        }
+        const server = stripSeq(result.record)
+        await syncTransaction<LocalFolder>(db, 'folders', sent.record.id, (current, entry) => {
+          if (!current) return { clearOutbox: entry?.n === sent.entry.n }
+          const unchanged = entry?.n === sent.entry.n
+          return unchanged ? { record: { ...current, ...server }, clearOutbox: true } : {}
+        })
+        changed = true
+      }
+      for (const sent of batch.notes) {
+        const result = response.notes.find((r) => r.id === sent.record.id)
+        if (!result || result.status === 'rejected' || !result.record) {
+          this.refused.add(sent.entry.key)
+          continue
+        }
+        await this.applyPushed(db, sent, result.status, stripSeq(result.record))
+        changed = true
+      }
+    }
+    return changed
+  }
+
+  private async applyPushed(db: IDBDatabase, sent: { entry: OutboxEntry; record: LocalNote }, status: 'ok' | 'conflict', server: NoteWire) {
+    const sentRev = sent.record.content_rev
+    const copyId = (this.o.newId ?? (() => crypto.randomUUID()))()
+    const stamp = (this.o.now ?? (() => new Date().toISOString()))()
+    await syncTransaction<LocalNote>(db, 'notes', sent.record.id, (current, entry) => {
+      if (!current) return { clearOutbox: entry?.n === sent.entry.n }
+      const wroteSince = !!entry && entry.n !== sent.entry.n
+      const editedSince = current.content_rev !== sentRev
+      const adoptContent = { title: server.title, content: server.content, plain_text: server.plain_text, content_rev: server.content_rev, synced_rev: server.content_rev, synced_meta: pickMeta(sent.record) }
+      const confirmed = pickMeta(server)
+
+      if (status === 'conflict') {
+        if (server.purged_at) return { record: { ...current, ...server, owner_id: current.owner_id, synced_rev: server.content_rev, synced_meta: confirmed }, clearOutbox: true }
+        // Keep what this device wrote as its own note, and take the cloud text for the original.
+        const copy: LocalNote = {
+          ...current, id: copyId, version: 1, content_rev: 1, synced_rev: 0, purged_at: null, deleted_at: null, pinned: false,
+          created_at: stamp, updated_at: stamp, title: `${current.title.trim() || 'Untitled'} (Conflicted copy)`,
+        }
+        return {
+          record: { ...current, ...server, owner_id: current.owner_id, synced_rev: server.content_rev, synced_meta: confirmed },
+          clearOutbox: true,
+          extra: [{ store: 'notes', record: copy as never, queue: true }],
+        }
+      }
+      if (!editedSince && !wroteSince) return { record: { ...current, ...server, owner_id: current.owner_id, synced_rev: server.content_rev, synced_meta: confirmed }, clearOutbox: true }
+      if (!editedSince) return { record: { ...current, ...adoptContent } }
+      if (server.content_rev === sentRev) return { record: { ...current, synced_rev: sentRev, synced_meta: pickMeta(sent.record) } }
+      return {}
+    })
+  }
+
+  // ----- pull -----
+
+  private async pullAll(db: IDBDatabase): Promise<boolean> {
+    let changed = false
+    let cursor = (await getMeta<number>(db, CURSOR)) ?? 0
+    for (let page = 0; page < 500; page++) {
+      const res = await this.request<PullResponse>(`/api/sync/pull?since=${cursor}&limit=100`)
+      for (const f of res.folders) changed = (await this.applyFolder(db, f)) || changed
+      for (const n of res.notes) changed = (await this.applyNote(db, n)) || changed
+      cursor = res.cursor
+      await setMeta(db, CURSOR, cursor)
+      if (!res.more) break
+    }
+    return changed
+  }
+
+  private async applyNote(db: IDBDatabase, remote: WithSeq<NoteWire>): Promise<boolean> {
+    const server = stripSeq(remote)
+    let wrote = false
+    await syncTransaction<LocalNote>(db, 'notes', remote.id, (current, entry) => {
+      if (entry) return {} // this device has changes waiting: the upload will settle it
+      if (!current && server.purged_at) return {}
+      if (current && current.synced_rev === server.content_rev && current.updated_at === server.updated_at && current.deleted_at === server.deleted_at && current.purged_at === server.purged_at) return {}
+      wrote = true
+      return { record: { ...server, owner_id: this.o.uid, synced_rev: server.content_rev, synced_meta: pickMeta(server) } }
+    })
+    return wrote
+  }
+
+  private async applyFolder(db: IDBDatabase, remote: WithSeq<FolderWire>): Promise<boolean> {
+    const server = stripSeq(remote)
+    let wrote = false
+    await syncTransaction<LocalFolder>(db, 'folders', remote.id, (current, entry) => {
+      if (entry) return {}
+      if (current && current.updated_at === server.updated_at && current.deleted_at === server.deleted_at && current.name === server.name && current.parent_id === server.parent_id) return {}
+      wrote = true
+      return { record: { ...server, owner_id: this.o.uid } }
+    })
+    return wrote
+  }
+
+  /** Used by Settings to decide whether it is safe to remove local data. */
+  async pendingCount(): Promise<number> {
+    const db = this.o.getDb()
+    return db ? (await getOutbox(db)).length : 0
+  }
+
+  /** For tests and diagnostics. */
+  async allNotes() {
+    const db = this.o.getDb()
+    return db ? getAllRecords<LocalNote>(db, 'notes') : []
+  }
+}

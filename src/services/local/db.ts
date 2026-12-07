@@ -2,7 +2,8 @@ export const DB_VERSION = 2
 
 export type StoreName = 'notes' | 'folders'
 
-export const databaseName = (uid: string) => `sanctuary-${uid}`
+/** `instance` only exists so tests can run two "devices" for one account. */
+export const databaseName = (uid: string, instance = '') => `sanctuary-${uid}${instance ? `~${instance}` : ''}`
 
 /**
  * Upgrade steps run in order, one per version. A step may only ADD things.
@@ -49,12 +50,12 @@ export function runMigrations(db: IDBDatabase, tx: IDBTransaction, oldVersion: n
 const open = new Map<string, Promise<IDBDatabase>>()
 
 /** Opens (and if needed migrates) the database for one account. Cached per account. */
-export function openUserDatabase(uid: string, version = DB_VERSION): Promise<IDBDatabase> {
-  const key = `${uid}@${version}`
+export function openUserDatabase(uid: string, version = DB_VERSION, instance = ''): Promise<IDBDatabase> {
+  const key = `${databaseName(uid, instance)}@${version}`
   const cached = open.get(key)
   if (cached) return cached
   const promise = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(databaseName(uid), version)
+    const request = indexedDB.open(databaseName(uid, instance), version)
     request.onupgradeneeded = (event) => {
       runMigrations(request.result, request.transaction!, event.oldVersion, event.newVersion ?? version)
     }

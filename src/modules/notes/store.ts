@@ -41,7 +41,7 @@ export class NotesStore {
   /** Called after every local write so the sync engine can schedule an upload. */
   onLocalWrite: (() => void) | null = null
 
-  constructor(readonly uid: string) {}
+  constructor(readonly uid: string, private readonly instance = '') {}
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -56,12 +56,12 @@ export class NotesStore {
 
   async init() {
     try {
-      this.db = await openUserDatabase(this.uid)
+      this.db = await openUserDatabase(this.uid, undefined, this.instance)
       if (this.disposed) return
       await this.reload(false)
       if (typeof BroadcastChannel !== 'undefined') {
-        this.channel = new BroadcastChannel(`sanctuary-notes-${this.uid}`)
-        this.channel.onmessage = () => void this.reload(true)
+        this.channel = new BroadcastChannel(`sanctuary-notes-${this.uid}${this.instance}`)
+        this.channel.onmessage = () => void this.reload(true).catch(() => undefined)
       }
     } catch (error) {
       this.set({ ready: true, error: error instanceof Error ? error.message : 'Could not open your notes on this device.' })
@@ -82,7 +82,7 @@ export class NotesStore {
   }
 
   private async reload(fromOtherTab: boolean) {
-    if (!this.db) return
+    if (!this.db || this.disposed) return
     const [allNotes, folders] = await Promise.all([getAllRecords<Note>(this.db, 'notes'), getAllRecords<Folder>(this.db, 'folders')])
     const notes = allNotes.filter((n) => !n.purged_at)
     const remoteRev = { ...this.snapshot.remoteRev }

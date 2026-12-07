@@ -1,4 +1,4 @@
-import { MAX_CONTENT_BYTES, type FolderWire, type NoteWire } from '../src/services/sync/protocol'
+import { MAX_CONTENT_BYTES, META_KEYS, type FolderWire, type NoteMeta, type NoteWire } from '../src/services/sync/protocol'
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -28,6 +28,21 @@ export function parseNote(value: unknown): NoteWire | null {
     deleted_at: v.deleted_at as string | null, purged_at: v.purged_at as string | null, title: v.title, content,
     plain_text: v.plain_text, folder_id: v.folder_id as string | null, tags: v.tags as string[], favourite: v.favourite, pinned: v.pinned,
   }
+}
+
+export function parseMeta(value: unknown): Partial<NoteMeta> | null {
+  if (!isObject(value)) return null
+  const out: Partial<NoteMeta> = {}
+  for (const key of Object.keys(value)) {
+    if (!(META_KEYS as readonly string[]).includes(key)) return null
+  }
+  if ('deleted_at' in value) { if (!isNullableStr(value.deleted_at, 40)) return null; out.deleted_at = value.deleted_at as string | null }
+  if ('purged_at' in value) { if (!isNullableStr(value.purged_at, 40)) return null; out.purged_at = value.purged_at as string | null }
+  if ('folder_id' in value) { if (!isNullableId(value.folder_id)) return null; out.folder_id = value.folder_id as string | null }
+  if ('tags' in value) { if (!Array.isArray(value.tags) || value.tags.length > 50 || !value.tags.every((t) => isStr(t, 64))) return null; out.tags = value.tags as string[] }
+  if ('favourite' in value) { if (typeof value.favourite !== 'boolean') return null; out.favourite = value.favourite }
+  if ('pinned' in value) { if (typeof value.pinned !== 'boolean') return null; out.pinned = value.pinned }
+  return out
 }
 
 export function parseFolder(value: unknown): FolderWire | null {

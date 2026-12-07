@@ -23,6 +23,17 @@ export interface NoteWire {
   pinned: boolean
 }
 
+/** The note fields that are about organising rather than writing. Synced field by field. */
+export interface NoteMeta {
+  deleted_at: string | null
+  purged_at: string | null
+  folder_id: string | null
+  tags: string[]
+  favourite: boolean
+  pinned: boolean
+}
+export const META_KEYS = ['deleted_at', 'purged_at', 'folder_id', 'tags', 'favourite', 'pinned'] as const satisfies readonly (keyof NoteMeta)[]
+
 export interface FolderWire {
   id: string
   version: number
@@ -37,7 +48,8 @@ export type WithSeq<T> = T & { seq: number }
 
 export interface PushRequest {
   /** `base_rev` is the content revision the cloud last confirmed for this note on this device. */
-  notes: { record: NoteWire; base_rev: number }[]
+  /** `meta` holds only the organising fields this device changed, so it never overwrites another device's changes to the others. */
+  notes: { record: NoteWire; base_rev: number; meta: Partial<NoteMeta> }[]
   folders: { record: FolderWire }[]
 }
 

@@ -1,4 +1,4 @@
-import type { FolderWire, NoteWire, PushResult, WithSeq } from '../src/services/sync/protocol'
+import type { FolderWire, NoteMeta, NoteWire, PushResult, WithSeq } from '../src/services/sync/protocol'
 
 interface NoteRow {
   id: string; owner_id: string; seq: number; version: number; content_rev: number; created_at: string; updated_at: string
@@ -23,7 +23,7 @@ const bump = (db: D1Database, uid: string) =>
   db.prepare('INSERT INTO sync_counters (owner_id, seq) VALUES (?, 1) ON CONFLICT(owner_id) DO UPDATE SET seq = seq + 1').bind(uid)
 const SEQ = '(SELECT seq FROM sync_counters WHERE owner_id = ?)'
 
-export async function pushNote(db: D1Database, uid: string, incoming: NoteWire, baseRev: number): Promise<PushResult<NoteWire>> {
+export async function pushNote(db: D1Database, uid: string, incoming: NoteWire, baseRev: number, meta: Partial<NoteMeta>): Promise<PushResult<NoteWire>> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await db.prepare('SELECT * FROM notes WHERE id = ?').bind(incoming.id).first<NoteRow>()
     if (existing && existing.owner_id !== uid) return { id: incoming.id, status: 'rejected', reason: 'forbidden' }
@@ -48,36 +48,36 @@ export async function pushNote(db: D1Database, uid: string, incoming: NoteWire, 
     // A note deleted for good stays deleted.
     if (existing.purged_at) return { id: incoming.id, status: incoming.purged_at ? 'ok' : 'conflict', record: noteFromRow(existing) }
 
+    const purging = !!(incoming.purged_at || meta.purged_at)
     const contentChanged = incoming.content_rev > baseRev
-    const contentConflict = contentChanged && existing.content_rev !== baseRev && !incoming.purged_at
-    const takeContent = (contentChanged && !contentConflict) || !!incoming.purged_at
+    const contentConflict = contentChanged && existing.content_rev !== baseRev && !purging
+    const takeContent = (contentChanged && !contentConflict) || purging
 
+    const sets = ['seq = ' + SEQ, 'version = version + 1', 'updated_at = CASE WHEN ? > updated_at THEN ? ELSE updated_at END']
+    const params: (string | number | null)[] = [uid, incoming.updated_at, incoming.updated_at]
+    const metaColumns: [keyof NoteMeta, (v: never) => string | number | null][] = [
+      ['deleted_at', (v) => v], ['purged_at', (v) => v], ['folder_id', (v) => v],
+      ['tags', (v: string[]) => JSON.stringify(v) as never], ['favourite', (v: boolean) => (v ? 1 : 0) as never], ['pinned', (v: boolean) => (v ? 1 : 0) as never],
+    ]
+    for (const [key, encode] of metaColumns) {
+      if (key in meta) {
+        sets.push(`${key} = ?`)
+        params.push(encode(meta[key] as never))
+      }
+    }
+    if (takeContent) {
+      sets.push('title = ?', 'content = ?', 'plain_text = ?', 'content_rev = ?')
+      params.push(incoming.title, incoming.content ? JSON.stringify(incoming.content) : null, incoming.plain_text, incoming.content_rev)
+    }
     const [, update] = await db.batch([
       bump(db, uid),
-      db.prepare(
-        `UPDATE notes SET seq = ${SEQ}, version = version + 1, updated_at = ?, deleted_at = ?, purged_at = ?, folder_id = ?, tags = ?, favourite = ?, pinned = ?,
-           title = CASE WHEN ? THEN ? ELSE title END,
-           content = CASE WHEN ? THEN ? ELSE content END,
-           plain_text = CASE WHEN ? THEN ? ELSE plain_text END,
-           content_rev = CASE WHEN ? THEN ? ELSE content_rev END
-         WHERE id = ? AND owner_id = ? AND content_rev = ?`,
-      ).bind(...updateParams(uid, incoming, takeContent, existing.content_rev)),
+      db.prepare(`UPDATE notes SET ${sets.join(', ')} WHERE id = ? AND owner_id = ? AND content_rev = ?`).bind(...params, incoming.id, uid, existing.content_rev),
     ])
     if (update.meta.changes === 0) continue // someone else wrote in between: look again
     const row = await db.prepare('SELECT * FROM notes WHERE id = ? AND owner_id = ?').bind(incoming.id, uid).first<NoteRow>()
     return { id: incoming.id, status: contentConflict ? 'conflict' : 'ok', record: noteFromRow(row!) }
   }
   return { id: incoming.id, status: 'rejected', reason: 'busy' }
-}
-
-/** Positional parameters for the UPDATE above (the CASE flag is repeated for each column). */
-function updateParams(uid: string, n: NoteWire, takeContent: boolean, currentRev: number) {
-  const flag = takeContent ? 1 : 0
-  return [
-    uid, n.updated_at, n.deleted_at, n.purged_at, n.folder_id, JSON.stringify(n.tags), n.favourite ? 1 : 0, n.pinned ? 1 : 0,
-    flag, n.title, flag, n.content ? JSON.stringify(n.content) : null, flag, n.plain_text, flag, n.content_rev,
-    n.id, uid, currentRev,
-  ]
 }
 
 export async function pushFolder(db: D1Database, uid: string, incoming: FolderWire): Promise<PushResult<FolderWire>> {

@@ -24,8 +24,9 @@ const call = (path: string, token: string | null, body?: unknown) =>
     db,
     verify,
   )
-const push = async (token: string, notes: { record: ReturnType<typeof note>; base_rev: number }[] = [], folders: unknown[] = []) =>
-  (await (await call('/api/sync/push', token, { notes, folders })).json()) as PushResponse
+const fullMeta = (n: ReturnType<typeof note>) => ({ deleted_at: n.deleted_at, purged_at: n.purged_at, folder_id: n.folder_id, tags: n.tags, favourite: n.favourite, pinned: n.pinned })
+const push = async (token: string, notes: { record: ReturnType<typeof note>; base_rev: number; meta?: Record<string, unknown> }[] = [], folders: unknown[] = []) =>
+  (await (await call('/api/sync/push', token, { notes: notes.map((n) => ({ ...n, meta: n.meta ?? fullMeta(n.record) })), folders })).json()) as PushResponse
 const pull = async (token: string, since = 0, limit = 100) => (await (await call(`/api/sync/pull?since=${since}&limit=${limit}`, token)).json()) as PullResponse
 
 describe('authentication', () => {
@@ -63,7 +64,7 @@ describe('owner isolation', () => {
   })
   it('ignores an owner id smuggled into the body', async () => {
     const a = await keys.sign({ sub: 'user-a' })
-    const res = await call('/api/sync/push', a, { notes: [{ record: { ...note({ id: 'n1' }), owner_id: 'user-b' }, base_rev: 0 }], folders: [] })
+    const res = await call('/api/sync/push', a, { notes: [{ record: { ...note({ id: 'n1' }), owner_id: 'user-b' }, base_rev: 0, meta: {} }], folders: [] })
     expect(res.status).toBe(200)
     expect((await pull(await keys.sign({ sub: 'user-b' }))).notes).toEqual([])
     expect((await pull(a)).notes).toHaveLength(1)
@@ -112,7 +113,7 @@ describe('sync rules', () => {
     const t = await keys.sign()
     await push(t, [{ record: note({ id: 'n', content_rev: 1, title: 'Base' }), base_rev: 0 }])
     await push(t, [{ record: note({ id: 'n', content_rev: 2, title: 'Edited elsewhere' }), base_rev: 1 }])
-    const res = await push(t, [{ record: note({ id: 'n', content_rev: 1, title: 'Base', pinned: true }), base_rev: 1 }])
+    const res = await push(t, [{ record: note({ id: 'n', content_rev: 1, title: 'Base', pinned: true }), base_rev: 1, meta: { pinned: true } }])
     expect(res.notes[0].status).toBe('ok')
     expect(res.notes[0].record).toMatchObject({ title: 'Edited elsewhere', pinned: true })
   })
@@ -125,6 +126,20 @@ describe('sync rules', () => {
     expect(res.notes[0].status).toBe('conflict')
     expect(res.notes[0].record?.purged_at).not.toBeNull()
     expect((await pull(t)).notes[0].purged_at).not.toBeNull()
+  })
+
+  it('only applies the organising fields a device actually changed', async () => {
+    const t = await keys.sign()
+    await push(t, [{ record: note({ id: 'n', favourite: true, tags: ['a'] }), base_rev: 0 }])
+    // another device edits text only, with stale favourite and tags in its snapshot
+    const res = await push(t, [{ record: note({ id: 'n', content_rev: 2, title: 'New text', favourite: false, tags: [] }), base_rev: 1, meta: {} }])
+    expect(res.notes[0].record).toMatchObject({ title: 'New text', favourite: true, tags: ['a'] })
+  })
+
+  it('rejects an unknown meta field', async () => {
+    const t = await keys.sign()
+    const res = await push(t, [{ record: note({ id: 'n' }), base_rev: 0, meta: { owner_id: 'user-b' } }])
+    expect(res.notes[0].status).toBe('rejected')
   })
 
   it('rejects malformed and oversized records without storing them', async () => {

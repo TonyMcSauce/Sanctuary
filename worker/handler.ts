@@ -1,7 +1,7 @@
 import { MAX_PUSH_ITEMS, type PushResponse } from '../src/services/sync/protocol'
 import type { VerifyToken } from './auth'
 import { pull, pushFolder, pushNote } from './db'
-import { isInt, isObject, parseFolder, parseNote } from './validate'
+import { isInt, isObject, parseFolder, parseMeta, parseNote } from './validate'
 
 export interface Env {
   DB: D1Database
@@ -71,11 +71,12 @@ export async function handleApi(request: Request, db: D1Database, verify: Verify
   for (const item of body.notes) {
     const record = parseNote(isObject(item) ? item.record : null)
     const baseRev = isObject(item) ? item.base_rev : null
-    if (!record || !isInt(baseRev)) {
+    const meta = isObject(item) ? parseMeta(item.meta) : null
+    if (!record || !meta || !isInt(baseRev)) {
       result.notes.push({ id: isObject(item) && isObject(item.record) ? String(item.record.id ?? '') : '', status: 'rejected', reason: 'invalid' })
       continue
     }
-    result.notes.push(await pushNote(db, uid, record, baseRev))
+    result.notes.push(await pushNote(db, uid, record, baseRev, meta))
   }
   return json(result)
 }
