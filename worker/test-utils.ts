@@ -1,14 +1,15 @@
 import { DatabaseSync } from 'node:sqlite'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { generateKeyPair, SignJWT } from 'jose'
-import type { NoteWire } from '../src/services/sync/protocol'
+import type { NoteWire, TaskWire } from '../src/services/sync/protocol'
 
 type Param = string | number | null
 
 /** A minimal D1 look-alike backed by node:sqlite, so the real SQL runs in tests. */
 export function createTestDb(): D1Database {
   const sqlite = new DatabaseSync(':memory:')
-  sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'))
+  const dir = new URL('../migrations/', import.meta.url)
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) sqlite.exec(readFileSync(new URL(file, dir), 'utf8'))
   const statement = (sql: string, params: Param[] = []) => ({
     bind: (...next: Param[]) => statement(sql, next),
     first: async () => (sqlite.prepare(sql).get(...params) as unknown) ?? null,
@@ -51,5 +52,10 @@ export async function createKeys() {
 export const note = (over: Partial<NoteWire> & { id: string }): NoteWire => ({
   version: 1, content_rev: 1, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z',
   deleted_at: null, purged_at: null, title: 'T', content: { type: 'doc', content: [] }, plain_text: 'body',
-  folder_id: null, tags: [], favourite: false, pinned: false, ...over,
+  folder_id: null, tags: [], favourite: false, pinned: false, kind: 'note', entry_date: null, mood: null, ...over,
+})
+
+export const task = (over: Partial<TaskWire> & { id: string }): TaskWire => ({
+  version: 1, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', deleted_at: null, title: 'Task', details: '',
+  due_date: null, due_time: null, priority: 0, completed_at: null, subtasks: [], tags: [], ...over,
 })

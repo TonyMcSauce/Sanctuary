@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createVerifier } from './auth'
 import { handleApi } from './handler'
-import { createKeys, createTestDb, note, PROJECT } from './test-utils'
-import type { PullResponse, PushResponse } from '../src/services/sync/protocol'
+import { createKeys, createTestDb, note, PROJECT, task } from './test-utils'
+import type { PullResponse, PushResponse, TaskFields } from '../src/services/sync/protocol'
 
 let db: D1Database
 let keys: Awaited<ReturnType<typeof createKeys>>
@@ -68,6 +68,80 @@ describe('owner isolation', () => {
     expect(res.status).toBe(200)
     expect((await pull(await keys.sign({ sub: 'user-b' }))).notes).toEqual([])
     expect((await pull(a)).notes).toHaveLength(1)
+  })
+})
+
+const pushTasks = async (token: string, tasks: { record: ReturnType<typeof task>; fields?: Partial<TaskFields> }[]) =>
+  (await (await call('/api/sync/push', token, { notes: [], folders: [], tasks: tasks.map((t) => ({ record: t.record, fields: t.fields ?? {} })) })).json()) as PushResponse
+
+describe('tasks', () => {
+  it('stores a task and returns it from pull', async () => {
+    const t = await keys.sign()
+    const res = await pushTasks(t, [{ record: task({ id: 't1', title: 'Buy milk', due_date: '2026-03-05', subtasks: [{ id: 's1', title: 'Oat', done: false }] }) }])
+    expect(res.tasks[0].status).toBe('ok')
+    expect((await pull(t)).tasks[0]).toMatchObject({ title: 'Buy milk', due_date: '2026-03-05', subtasks: [{ id: 's1', title: 'Oat', done: false }] })
+  })
+
+  it('completing on one device and renaming on another both survive', async () => {
+    const t = await keys.sign()
+    await pushTasks(t, [{ record: task({ id: 't1', title: 'Old name' }) }])
+    await pushTasks(t, [{ record: task({ id: 't1' }), fields: { completed_at: '2026-03-01T10:00:00.000Z' } }])
+    const res = await pushTasks(t, [{ record: task({ id: 't1' }), fields: { title: 'New name' } }])
+    expect(res.tasks[0].record).toMatchObject({ title: 'New name', completed_at: '2026-03-01T10:00:00.000Z' })
+  })
+
+  it('keeps tasks private to their owner and refuses id takeover', async () => {
+    const a = await keys.sign({ sub: 'user-a' })
+    const b = await keys.sign({ sub: 'user-b' })
+    await pushTasks(a, [{ record: task({ id: 't1', title: 'Mine' }) }])
+    expect((await pull(b)).tasks).toEqual([])
+    const res = await pushTasks(b, [{ record: task({ id: 't1', title: 'Stolen' }), fields: { title: 'Stolen' } }])
+    expect(res.tasks[0]).toMatchObject({ status: 'rejected', reason: 'forbidden' })
+    expect((await pull(a)).tasks[0].title).toBe('Mine')
+  })
+
+  it('rejects bad dates, priorities and unknown fields', async () => {
+    const t = await keys.sign()
+    const res = await pushTasks(t, [
+      { record: task({ id: 'a', due_date: 'tomorrow' }) },
+      { record: task({ id: 'b', priority: 9 }) },
+      { record: task({ id: 'c' }), fields: { owner_id: 'x' } as never },
+      { record: task({ id: 'd' }) },
+    ])
+    expect(res.tasks.map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected', 'ok'])
+  })
+
+  it('pages through notes, folders and tasks together', async () => {
+    const t = await keys.sign()
+    const folder = { id: 'f1', version: 1, created_at: 'x', updated_at: 'x', deleted_at: null, name: 'F', parent_id: null }
+    await push(t, [{ record: note({ id: 'n1' }), base_rev: 0 }], [{ record: folder }])
+    await pushTasks(t, [{ record: task({ id: 't1' }) }, { record: task({ id: 't2' }) }])
+    let cursor = 0
+    const seen: string[] = []
+    for (let i = 0; i < 10; i++) {
+      const page = await pull(t, cursor, 2)
+      seen.push(...page.notes.map((n) => n.id), ...page.folders.map((f) => f.id), ...page.tasks.map((x) => x.id))
+      cursor = page.cursor
+      if (!page.more) break
+    }
+    expect(seen.sort()).toEqual(['f1', 'n1', 't1', 't2'])
+  })
+})
+
+describe('journal entries', () => {
+  it('stores kind, date and mood, and never lets an update change the kind', async () => {
+    const t = await keys.sign()
+    await push(t, [{ record: note({ id: 'j', kind: 'journal', entry_date: '2026-03-05', mood: 'good' }), base_rev: 0 }])
+    const res = await push(t, [{ record: note({ id: 'j', kind: 'note', content_rev: 1 }), base_rev: 1, meta: { mood: 'rough' } }])
+    expect(res.notes[0].record).toMatchObject({ kind: 'journal', entry_date: '2026-03-05', mood: 'rough' })
+  })
+
+  it('treats a note from an older app version (no kind) as a plain note', async () => {
+    const t = await keys.sign()
+    const { kind: _k, entry_date: _e, mood: _m, ...old } = note({ id: 'old' })
+    const res = await call('/api/sync/push', t, { notes: [{ record: old, base_rev: 0, meta: {} }], folders: [] })
+    expect(res.status).toBe(200)
+    expect((await pull(t)).notes[0]).toMatchObject({ kind: 'note', entry_date: null, mood: null })
   })
 })
 

@@ -1,7 +1,7 @@
 import { MAX_PUSH_ITEMS, type PushResponse } from '../src/services/sync/protocol'
 import type { VerifyToken } from './auth'
-import { pull, pushFolder, pushNote } from './db'
-import { isInt, isObject, parseFolder, parseMeta, parseNote } from './validate'
+import { pull, pushFolder, pushNote, pushTask } from './db'
+import { isInt, isObject, parseFolder, parseMeta, parseNote, parseTask, parseTaskFields } from './validate'
 
 export interface Env {
   DB: D1Database
@@ -56,9 +56,11 @@ export async function handleApi(request: Request, db: D1Database, verify: Verify
     return fail(400, 'bad_json')
   }
   if (!isObject(body) || !Array.isArray(body.notes) || !Array.isArray(body.folders)) return fail(400, 'bad_request')
-  if (body.notes.length > MAX_PUSH_ITEMS || body.folders.length > MAX_PUSH_ITEMS) return fail(413, 'too_many_items')
+  const taskItems = Array.isArray(body.tasks) ? body.tasks : []
+  if (body.tasks !== undefined && !Array.isArray(body.tasks)) return fail(400, 'bad_request')
+  if (body.notes.length > MAX_PUSH_ITEMS || body.folders.length > MAX_PUSH_ITEMS || taskItems.length > MAX_PUSH_ITEMS) return fail(413, 'too_many_items')
 
-  const result: PushResponse = { notes: [], folders: [] }
+  const result: PushResponse = { notes: [], folders: [], tasks: [] }
   // Folders first, so a note's folder exists by the time the note arrives.
   for (const item of body.folders) {
     const record = parseFolder(isObject(item) ? item.record : null)
@@ -67,6 +69,15 @@ export async function handleApi(request: Request, db: D1Database, verify: Verify
       continue
     }
     result.folders.push(await pushFolder(db, uid, record))
+  }
+  for (const item of taskItems) {
+    const record = parseTask(isObject(item) ? item.record : null)
+    const fields = isObject(item) ? parseTaskFields(item.fields) : null
+    if (!record || !fields) {
+      result.tasks.push({ id: isObject(item) && isObject(item.record) ? String(item.record.id ?? '') : '', status: 'rejected', reason: 'invalid' })
+      continue
+    }
+    result.tasks.push(await pushTask(db, uid, record, fields))
   }
   for (const item of body.notes) {
     const record = parseNote(isObject(item) ? item.record : null)
