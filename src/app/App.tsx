@@ -1,7 +1,7 @@
-import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { ActionPage } from '@/modules/auth/ActionPage'
 import { LoginPage, ResetPage, SignupPage } from '@/modules/auth/AuthPages'
+import { SettingsPage } from '@/modules/settings/SettingsPage'
 import { NotConfiguredScreen } from '@/modules/auth/NotConfigured'
 import { HomePage } from '@/modules/home/HomePage'
 import { JournalPage } from '@/modules/journal/JournalPage'
@@ -11,10 +11,8 @@ import { TasksPage } from '@/modules/tasks/TasksPage'
 import { VaultPage } from '@/modules/vault/VaultPage'
 import { authService } from '@/services/auth'
 import { AppShell } from './AppShell'
-import { PublicOnly, RequireAuth, Splash } from './guards'
+import { PublicOnly, RequireAuth } from './guards'
 
-// Settings pulls in the database client, so it loads on demand and keeps first paint light.
-const SettingsPage = lazy(() => import('@/modules/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 
 export function App() {
   if (!authService.isConfigured) return <NotConfiguredScreen />
@@ -36,7 +34,7 @@ export function App() {
           <Route path="journal" element={<JournalPage />} />
           <Route path="vault" element={<VaultPage />} />
           <Route path="library" element={<LibraryPage />} />
-          <Route path="settings" element={<Suspense fallback={<Splash />}><SettingsPage /></Suspense>} />
+          <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

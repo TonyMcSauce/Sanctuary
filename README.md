@@ -17,8 +17,8 @@ This repository contains **Milestone 1: Foundation**. It is a polished, working 
 | Account settings (display name, change password, sign out) | Done |
 | Route guards, friendly error messages, "not configured" screen | Done |
 | PWA (manifest, icons, service worker for the app shell) | Done |
-| Database schema, indexes and Row Level Security for every entity | Done and tested |
-| Database abstraction layer with a Supabase adapter | Done |
+| Database abstraction layer (no provider connected yet) | Done |
+| Cloud database (Cloudflare D1) | Milestone 3 |
 | Dashboard | Layout done, with honest empty states until its modules exist |
 | Notes, Tasks, Journal, Library, Vault | Placeholders marked "Coming in Milestone N" |
 | IndexedDB, offline writes, sync, conflict resolution | Milestone 3 |
@@ -59,10 +59,8 @@ Copy `.env.example` to `.env` for local work. On Cloudflare Pages, add the same 
 | `VITE_FIREBASE_APP_ID` | Yes | Same place |
 | `VITE_FIREBASE_STORAGE_BUCKET` | Later | Same place |
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Later | Same place |
-| `VITE_SUPABASE_URL` | For cloud data | Supabase, Project settings, API |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | For cloud data | Supabase, Project settings, API (the publishable or anon key) |
 
-**Secrets.** The Firebase web configuration is not a secret. It identifies your project and is protected by Firebase rules, verified identities and database policies. Never put a Supabase service role key, a Firebase service account or any private credential in a `VITE_` variable or in source code. Anything with that prefix is public.
+**Secrets.** The Firebase web configuration is not a secret. It identifies your project and is protected by Firebase rules and verified identities. Never put a Firebase service account or any private credential in a `VITE_` variable or in source code. Anything with that prefix is public.
 
 ## Step by step setup
 
@@ -75,50 +73,7 @@ Copy `.env.example` to `.env` for local work. On Cloudflare Pages, add the same 
 5. **Point email links at Sanctuary's own page.** Go to **Authentication, Templates**. For both **Email address verification** and **Password reset**, click the pencil, choose **Customize action URL** and enter `https://<your-domain>/auth/action`. Without this, the links in emails open Firebase's generic hosted page instead of Sanctuary's. Firebase allows one action URL per project, so use a separate Firebase project for local development if you want to test the flow end to end.
 6. Optional: customise the wording and sender name of the email templates in the same place.
 
-### 2. Connect Firebase to Supabase
-
-Sanctuary uses Firebase UIDs as the canonical user identifier. Supabase verifies the Firebase ID token and exposes its claims to Row Level Security. Follow Supabase's [Firebase Auth guide](https://supabase.com/docs/guides/auth/third-party/firebase-auth), summarised here.
-
-1. In Supabase, open **Authentication, Third-Party Auth** and add a **Firebase** integration with your Firebase project ID.
-2. Give every Firebase user a `role: "authenticated"` custom claim. Without it, requests run as the `anon` role and are denied. Pick one route:
-   * **Blocking functions** (needs the Identity Platform upgrade of Firebase Authentication):
-
-     ```ts
-     import { beforeUserCreated, beforeUserSignedIn } from 'firebase-functions/v2/identity'
-
-     export const beforecreated = beforeUserCreated(() => ({ customClaims: { role: 'authenticated' } }))
-     export const beforesignedin = beforeUserSignedIn(() => ({ customClaims: { role: 'authenticated' } }))
-     ```
-
-   * **`onCreate` function** plus the Admin SDK `setCustomUserClaims`, then force a token refresh after sign up. Sanctuary already refreshes the token right after registration.
-
-   Deploy with `firebase deploy --only functions`. Existing users need the claim assigned once with the Admin SDK.
-
-   **A note on cost, plainly.** Both routes rely on Cloud Functions, and Firebase requires the pay as you go **Blaze** plan to deploy them, which means attaching a billing account. Blocking functions also need the Identity Platform upgrade. Personal use normally stays inside the free monthly quotas, but you should check Firebase's current pricing pages and set a budget alert before enabling them. If you want to avoid any billing account, the alternative is a different database that can verify Firebase tokens without custom claims, which the database abstraction layer is designed to allow.
-3. Copy the Supabase URL and publishable key into your environment variables.
-
-### 3. Create the database
-
-The schema lives in `supabase/migrations`. Apply it in whichever way you prefer:
-
-* **Supabase dashboard:** open the SQL editor, paste the contents of `supabase/migrations/20261207000000_initial_schema.sql` and run it.
-* **Supabase CLI:** `supabase link --project-ref <ref>` then `supabase db push`.
-
-What the migration gives you:
-
-* Every entity from the spec: users, user preferences, folders, notes, tags, note tags, tasks, subtasks, journal entries, vault items, vault metadata, files and sync metadata.
-* `owner_id text` on every row, because a Firebase UID is a string and not a uuid. It defaults to the verified token subject, so the frontend never supplies its own identity.
-* Row Level Security on every table, forced, with `anon` access revoked.
-* Composite foreign keys so one account can never link its records to another account's records.
-* `version`, `updated_at` and `deleted_at` columns maintained by a trigger, ready for sync and conflict detection.
-* Full text search on notes and indexes that lead with `owner_id`.
-* Vault tables that hold only ciphertext, salts and wrapped keys.
-
-**Optional hardening.** `supabase/optional/restrict_to_firebase_project.sql` adds a restrictive policy that only accepts tokens issued by your own Firebase project. Hosted Supabase already rejects unregistered Firebase projects. This file is required if you self-host, and harmless if you do not. Replace `<firebase-project-id>` before running it.
-
-**Tested.** The migration and policies were run against a real Postgres engine with two simulated accounts. Verified: each account sees only its own rows, anonymous access is denied, cross-account inserts, updates, deletes and foreign key links are blocked, ownership cannot be reassigned, versions increment on update, and the optional issuer policy rejects tokens from other Firebase projects.
-
-### 4. Deploy to Cloudflare
+### 2. Deploy to Cloudflare
 
 **Workers (what this repository is configured for).** `wrangler.jsonc` deploys the built `dist` folder as a Worker named `sanctuary` with single page app routing. In **Workers & Pages, sanctuary, Settings, Builds**, connect the GitHub repository and use:
 
@@ -159,20 +114,17 @@ src/
   modules/        Feature areas: home, notes, tasks, journal, vault, library, settings, auth
   services/
     auth/         Firebase Authentication behind a provider neutral interface
-    db/           Database interface plus the Supabase adapter
+    db/           Database interface (Cloudflare D1 adapter arrives in Milestone 3)
     local/        IndexedDB (Milestone 3)
     sync/         Sync engine (Milestone 3)
     crypto/       Vault encryption (Milestone 5)
     files/        File handling (Milestone 6)
-supabase/
-  migrations/     Versioned SQL
-  optional/       Extra hardening you can opt into
 ```
 
 Rules the code follows:
 
-* **Authentication and database are independent.** Only `services/auth` imports Firebase. Only `services/db` imports Supabase. Modules use `authService` and `db`, so either provider can be replaced by writing one adapter.
-* **The database client never trusts the frontend for identity.** It sends the Firebase ID token, and Postgres reads the user from the verified token.
+* **Authentication and database are independent.** Only `services/auth` imports Firebase. Only `services/db` will talk to a cloud database. Modules use `authService` and `db`, so either provider can be replaced by writing one adapter.
+* **The cloud API will never trust the frontend for identity.** When D1 arrives, a Worker will verify each Firebase ID token and only ever return that user's rows.
 * **Account isolation for local data** is decided up front: one IndexedDB database per Firebase UID, wiped on sign out (implemented in Milestone 3).
 * **Theme and accent** are display preferences stored in `localStorage`. No user content is ever stored there.
 
@@ -186,7 +138,7 @@ Sanctuary is designed so that security does not depend on obscurity, but browser
 * **Biometrics unlock a key stored on the device.** They are a convenience and do not replace encryption.
 * **Google sign in inside an installed iPhone or iPad web app** falls back to a redirect when pop-ups are blocked. Browsers that block third party storage can break that redirect when the site domain differs from the Firebase `authDomain`. Email and password sign in is unaffected. A full fix (serving the Firebase auth helper from your own domain through a Pages Function) is planned for the release milestone. See Firebase's guidance on best practices for `signInWithRedirect`.
 * **Service worker caches contain only the application shell**, never your content.
-* Firebase configuration values are public by design. Protection comes from verified identities and database policies.
+* Firebase configuration values are public by design. Protection comes from verified identities and server side checks.
 
 ## Roadmap
 
@@ -200,4 +152,4 @@ Sanctuary is designed so that security does not depend on obscurity, but browser
 
 ## Contributing and workflow
 
-Work happens in the browser through GitHub. Keep commits small and descriptive, keep migrations in `supabase/migrations`, and never commit `.env` files. Run `npm run typecheck && npm test && npm run build` before pushing.
+Work happens in the browser through GitHub. Keep commits small and descriptive, and never commit `.env` files. Run `npm run typecheck && npm test && npm run build` before pushing.

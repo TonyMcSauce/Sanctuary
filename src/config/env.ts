@@ -12,11 +12,6 @@ export interface FirebaseConfig {
   appId: string
 }
 
-export interface SupabaseConfig {
-  url: string
-  publishableKey: string
-}
-
 type EnvLike = Record<string, unknown>
 
 const read = (env: EnvLike, key: string): string => {
@@ -48,15 +43,7 @@ export function parseFirebaseConfig(env: EnvLike): FirebaseConfig | null {
   }
 }
 
-export function parseSupabaseConfig(env: EnvLike): SupabaseConfig | null {
-  const url = read(env, 'VITE_SUPABASE_URL')
-  const publishableKey = read(env, 'VITE_SUPABASE_PUBLISHABLE_KEY')
-  if (!url || !publishableKey) return null
-  return { url, publishableKey }
-}
-
 const env = import.meta.env as EnvLike
 
 export const firebaseConfig = parseFirebaseConfig(env)
 export const missingFirebaseKeys = getMissingFirebaseKeys(env)
-export const supabaseConfig = parseSupabaseConfig(env)

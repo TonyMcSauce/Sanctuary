@@ -1,7 +1,7 @@
 /**
  * Database abstraction. UI and business logic depend on this interface only,
- * so Supabase can be swapped for Cloudflare D1 or another provider by adding
- * an adapter, without touching any module.
+ * so a provider such as Cloudflare D1 can be added, or swapped later, by writing
+ * one adapter, without touching any module.
  */
 
 export const TABLES = [

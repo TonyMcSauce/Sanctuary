@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getMissingFirebaseKeys, parseFirebaseConfig, parseSupabaseConfig } from './env'
+import { getMissingFirebaseKeys, parseFirebaseConfig } from './env'
 
 const full = {
   VITE_FIREBASE_API_KEY: 'k',
@@ -22,15 +22,5 @@ describe('parseFirebaseConfig', () => {
     const cfg = parseFirebaseConfig(full)
     expect(cfg?.projectId).toBe('x')
     expect(cfg?.storageBucket).toBe('')
-  })
-})
-
-describe('parseSupabaseConfig', () => {
-  it('requires both url and key', () => {
-    expect(parseSupabaseConfig({ VITE_SUPABASE_URL: 'https://a.supabase.co' })).toBeNull()
-    expect(parseSupabaseConfig({ VITE_SUPABASE_URL: 'https://a.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'p' })).toEqual({
-      url: 'https://a.supabase.co',
-      publishableKey: 'p',
-    })
   })
 })

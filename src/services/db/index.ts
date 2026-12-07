@@ -1,11 +1,7 @@
-import { supabaseAdapter } from './supabaseAdapter'
-import type { DatabaseService } from './types'
-
 /**
- * Single choke point for choosing the cloud database provider.
- * Add a Cloudflare D1 adapter here later without changing any caller.
+ * Cloud database seam. No provider is connected yet: Sanctuary's data lives on the
+ * device until the offline engine and Cloudflare D1 arrive in Milestone 3.
+ * A D1 adapter will implement DatabaseService here without touching any module.
  */
-export const db: DatabaseService = supabaseAdapter
-
 export { TABLES } from './types'
 export type { BaseRecord, DatabaseService, ListOptions, TableName } from './types'

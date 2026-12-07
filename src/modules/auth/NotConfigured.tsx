@@ -36,7 +36,7 @@ export function NotConfiguredScreen() {
                 ))}
               </ul>
             </div>
-            <p className="mt-6 text-[0.85rem] text-ink-3">The README walks through every step, including the Supabase connection.</p>
+            <p className="mt-6 text-[0.85rem] text-ink-3">The README walks through every step.</p>
           </div>
         </div>
       </div>

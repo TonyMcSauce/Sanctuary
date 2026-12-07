@@ -2,9 +2,8 @@ import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { useAuth } from '@/app/AuthProvider'
 import { authService, toAuthError } from '@/services/auth'
-import { db } from '@/services/db'
 import { ACCENTS, Button, Card, CardHeader, Field, Pill, cn, useTheme, type ThemeMode } from '@/ui'
-import { CheckIcon, CloudIcon, LogOutIcon, MonitorIcon, MoonIcon, SettingsIcon, SparkIcon, SunIcon } from '@/ui/icons'
+import { CheckIcon, LogOutIcon, MonitorIcon, MoonIcon, SettingsIcon, SparkIcon, SunIcon } from '@/ui/icons'
 
 const MODES: { id: ThemeMode; label: string; icon: React.ReactNode }[] = [
   { id: 'system', label: 'System', icon: <MonitorIcon size={18} /> },
@@ -28,17 +27,7 @@ export function SettingsPage() {
   const [name, setName] = useState(user?.displayName ?? '')
   const [accountMsg, setAccountMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [accountBusy, setAccountBusy] = useState<'name' | 'password' | null>(null)
-  const [dbState, setDbState] = useState<{ busy: boolean; ok?: boolean; message?: string }>({ busy: false })
-
-  const testDb = async () => {
-    setDbState({ busy: true })
-    try {
-      const r = await db.healthCheck()
-      setDbState({ busy: false, ok: r.ok, message: r.message })
-    } catch {
-      setDbState({ busy: false, ok: false, message: 'We could not reach the database. Please check your connection.' })
-    }
-  }
+  const [signOutError, setSignOutError] = useState('')
 
   const saveName = async () => {
     setAccountBusy('name')
@@ -73,7 +62,7 @@ export function SettingsPage() {
       await authService.signOut()
     } catch (e) {
       setSigningOut(false)
-      setDbState({ busy: false, ok: false, message: toAuthError(e).message })
+      setSignOutError(toAuthError(e).message)
     }
   }
 
@@ -158,25 +147,9 @@ export function SettingsPage() {
               Sign out
             </Button>
           </div>
+          {signOutError && <p role="alert" className="mt-3 text-[0.88rem] text-danger">{signOutError}</p>}
         </Card>
 
-        <Card className="lg:col-span-2">
-          <CardHeader icon={<CloudIcon size={18} />} title="Cloud database" action={<Pill>{db.provider}</Pill>} />
-          <p className="text-[0.92rem] text-ink-2">
-            Your data lives in a database that checks your Firebase identity on every request. This button confirms the connection is working and your token is accepted.
-          </p>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <Button variant="glass" loading={dbState.busy} onClick={testDb} disabled={!db.isConfigured}>
-              Test connection
-            </Button>
-            {!db.isConfigured && <Pill tone="warn">Not configured</Pill>}
-            {dbState.message && (
-              <span role="status" className={cn('text-[0.9rem]', dbState.ok ? 'text-ok' : 'text-warn')}>
-                {dbState.message}
-              </span>
-            )}
-          </div>
-        </Card>
       </div>
     </div>
   )

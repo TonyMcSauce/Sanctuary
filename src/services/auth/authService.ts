@@ -63,8 +63,6 @@ export const authService: AuthService = {
       if (displayName?.trim()) await updateProfile(credential.user, { displayName: displayName.trim() })
       // Fire and forget: a failed email must not undo a successful registration.
       sendEmailVerification(credential.user, continueUrl('/')).catch(() => undefined)
-      // Supabase needs the `role` claim, which can land a moment after sign up.
-      await credential.user.getIdToken(true).catch(() => undefined)
       return toUser(credential.user)
     }),
 
@@ -115,7 +113,6 @@ export const authService: AuthService = {
     guarded(async (auth) => {
       if (!auth.currentUser) return null
       await auth.currentUser.reload()
-      await auth.currentUser.getIdToken(true)
       return toUser(auth.currentUser)
     }),
 
