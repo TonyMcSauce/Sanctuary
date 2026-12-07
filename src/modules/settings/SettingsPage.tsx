@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useAuth } from '@/app/AuthProvider'
 import { authService, toAuthError } from '@/services/auth'
 import { db } from '@/services/db'
-import { ACCENTS, Button, Card, CardHeader, Pill, cn, useTheme, type ThemeMode } from '@/ui'
+import { ACCENTS, Button, Card, CardHeader, Field, Pill, cn, useTheme, type ThemeMode } from '@/ui'
 import { CheckIcon, CloudIcon, LogOutIcon, MonitorIcon, MoonIcon, SettingsIcon, SparkIcon, SunIcon } from '@/ui/icons'
 
 const MODES: { id: ThemeMode; label: string; icon: React.ReactNode }[] = [
@@ -22,9 +22,12 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function SettingsPage() {
-  const { user } = useAuth()
+  const { user, setUser } = useAuth()
   const { mode, setMode, accentId, setAccent } = useTheme()
   const [signingOut, setSigningOut] = useState(false)
+  const [name, setName] = useState(user?.displayName ?? '')
+  const [accountMsg, setAccountMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [accountBusy, setAccountBusy] = useState<'name' | 'password' | null>(null)
   const [dbState, setDbState] = useState<{ busy: boolean; ok?: boolean; message?: string }>({ busy: false })
 
   const testDb = async () => {
@@ -34,6 +37,33 @@ export function SettingsPage() {
       setDbState({ busy: false, ok: r.ok, message: r.message })
     } catch {
       setDbState({ busy: false, ok: false, message: 'We could not reach the database. Please check your connection.' })
+    }
+  }
+
+  const saveName = async () => {
+    setAccountBusy('name')
+    setAccountMsg(null)
+    try {
+      setUser(await authService.updateDisplayName(name))
+      setAccountMsg({ ok: true, text: 'Your name has been updated.' })
+    } catch (e) {
+      setAccountMsg({ ok: false, text: toAuthError(e).message })
+    } finally {
+      setAccountBusy(null)
+    }
+  }
+
+  const changePassword = async () => {
+    if (!user?.email) return
+    setAccountBusy('password')
+    setAccountMsg(null)
+    try {
+      await authService.resetPassword(user.email)
+      setAccountMsg({ ok: true, text: `We have emailed a link to ${user.email} so you can choose a new password.` })
+    } catch (e) {
+      setAccountMsg({ ok: false, text: toAuthError(e).message })
+    } finally {
+      setAccountBusy(null)
     }
   }
 
@@ -104,11 +134,26 @@ export function SettingsPage() {
 
         <Card>
           <CardHeader icon={<SettingsIcon size={18} />} title="Account" />
-          <Row label="Name">{user?.displayName ?? 'Not set'}</Row>
+          <div className="flex items-end gap-3 pb-4">
+            <Field className="flex-1" label="Display name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="What should we call you?" />
+            <Button variant="glass" className="mb-0" loading={accountBusy === 'name'} disabled={name.trim() === (user?.displayName ?? '')} onClick={saveName}>
+              Save
+            </Button>
+          </div>
           <Row label="Email">{user?.email}</Row>
           <Row label="Email status">{user?.emailVerified ? <Pill tone="ok">Verified</Pill> : <Pill tone="warn">Not verified</Pill>}</Row>
           <Row label="Sign in method">{user?.providerIds.includes('google.com') ? 'Google' : 'Email and password'}</Row>
-          <div className="mt-5">
+          {accountMsg && (
+            <p role="status" className={cn('mt-4 text-[0.88rem]', accountMsg.ok ? 'text-ok' : 'text-danger')}>
+              {accountMsg.text}
+            </p>
+          )}
+          <div className="mt-5 flex flex-wrap gap-3">
+            {user?.providerIds.includes('password') && (
+              <Button variant="glass" loading={accountBusy === 'password'} onClick={changePassword}>
+                Change password
+              </Button>
+            )}
             <Button variant="danger" icon={<LogOutIcon size={18} />} loading={signingOut} onClick={signOut}>
               Sign out
             </Button>

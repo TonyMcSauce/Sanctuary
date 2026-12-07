@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '@/app/AuthProvider'
 import { Button, Field } from '@/ui'
 import { AlertIcon, CheckIcon, GoogleIcon, MailIcon } from '@/ui/icons'
 import { authService, toAuthError } from '@/services/auth'
@@ -121,6 +122,7 @@ export function SignupPage() {
   const [confirm, setConfirm] = useState('')
   const [mismatch, setMismatch] = useState('')
   const navigate = useNavigate()
+  const { setUser } = useAuth()
   const { busy, error, setError, submit } = useSubmit(async () => {
     if (password.length < 8) throw Object.assign(new Error(), { code: 'auth/weak-password' })
     if (password !== confirm) {
@@ -128,7 +130,9 @@ export function SignupPage() {
       return
     }
     setMismatch('')
-    await authService.signUp(email, password, name)
+    // Firebase notifies listeners before the display name is saved, so hand the
+    // finished profile to the app directly or the new user would not see their name.
+    setUser(await authService.signUp(email, password, name))
     navigate('/', { replace: true })
   })
 
