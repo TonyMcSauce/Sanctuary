@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useAuth } from '@/app/AuthProvider'
 import { DataCard } from './DataCard'
 import { RemindersCard } from './RemindersCard'
+import { VaultCard } from './VaultCard'
 import { authService, toAuthError } from '@/services/auth'
 import { ACCENTS, Button, Card, CardHeader, Field, Pill, cn, useTheme, type ThemeMode } from '@/ui'
 import { CheckIcon, LogOutIcon, MonitorIcon, MoonIcon, SettingsIcon, SparkIcon, SunIcon } from '@/ui/icons'
@@ -153,6 +154,8 @@ export function SettingsPage() {
         </Card>
 
         <RemindersCard />
+
+        <VaultCard />
 
         <DataCard />
       </div>

@@ -196,6 +196,46 @@ export async function regenerateRecovery(owner: string, record: VaultKeyRecord, 
   return { record: { ...record, recovery: { ...recovery, kdf }, key_version: record.key_version + 1, updated_at: new Date().toISOString() }, recoveryKey: text }
 }
 
+/* ------------------------------- device (biometric) unlock ------------------------------- */
+
+/**
+ * A copy of the vault key wrapped by a secret that only this device's authenticator can produce
+ * (WebAuthn PRF). It never leaves the device, and it is not synced. The passphrase always still works.
+ */
+export interface DeviceUnlock {
+  v: 1
+  key_id: string
+  credential_id: string
+  salt: string
+  iv: string
+  ct: string
+}
+
+const deviceAad = (owner: string, keyId: string, credentialId: string) => encoder.encode(JSON.stringify([FORMAT, 'device', owner, keyId, credentialId]))
+
+async function deviceKek(secret: Uint8Array<ArrayBuffer>, salt: string): Promise<CryptoKey> {
+  const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey'])
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: fromB64(salt), info: encoder.encode('sanctuary vault device') }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+}
+
+/** Needs the passphrase (or recovery key) again, because the everyday key cannot be exported. */
+export async function createDeviceUnlock(owner: string, record: VaultKeyRecord, via: { passphrase: string } | { recoveryKey: string }, secret: Uint8Array<ArrayBuffer>, credentialId: string, salt: string): Promise<DeviceUnlock> {
+  const raw = await unwrapRaw(owner, record, via)
+  const sealed = await seal(await deviceKek(secret, salt), raw, deviceAad(owner, record.key_id, credentialId))
+  raw.fill(0)
+  secret.fill(0)
+  return { v: 1, key_id: record.key_id, credential_id: credentialId, salt, ...sealed }
+}
+
+export async function unlockWithDevice(owner: string, record: VaultKeyRecord, blob: DeviceUnlock, secret: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
+  if (blob.key_id !== record.key_id) throw new VaultCryptoError('wrong-secret', 'This device unlock belongs to an older vault.')
+  const raw = await open(await deviceKek(secret, blob.salt), blob, deviceAad(owner, blob.key_id, blob.credential_id))
+  secret.fill(0)
+  const key = await importVaultKey(raw)
+  raw.fill(0)
+  return key
+}
+
 /* ----------------------------------- items ----------------------------------- */
 
 export interface ItemContext {

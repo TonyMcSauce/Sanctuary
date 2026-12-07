@@ -6,7 +6,7 @@ Sanctuary is a premium, offline-first Progressive Web App for notes, tasks, jour
 
 ## Where the project stands
 
-This repository contains Milestones 1 to 4: foundation, notes, the offline engine with sync, and productivity (tasks, reminders, journal and calendar). It is honest about what is not built yet.
+This repository contains Milestones 1 to 5: foundation, notes, the offline engine with sync, productivity (tasks, reminders, journal and calendar), and the private vault. It is honest about what is not built yet.
 
 | Area | Status |
 | --- | --- |
@@ -22,9 +22,9 @@ This repository contains Milestones 1 to 4: foundation, notes, the offline engin
 | Dashboard | Done: today's tasks, reminders, today's journal, pinned and recent notes, weekly overview |
 | Notes: rich editor, folders, tags, favourites, pins, search, Trash, automatic saving, backup export | Done (Milestone 2) |
 | Tasks (due dates and times, priority, tags, subtasks, quick add), Journal (daily entries, mood, prompts), Calendar, in app reminders | Done (Milestone 4) |
-| Library, Vault | Placeholders marked "Coming in Milestone N" |
+| Private vault: end to end encrypted notes, passphrase and recovery key, automatic locking, optional device unlock, encrypted offline copy | Done (Milestone 5) |
+| Library | Placeholder marked "Coming in Milestone 6" |
 | Offline first writes, upload queue, sync between devices, conflict handling that keeps both versions | Done (Milestone 3) |
-| Vault encryption | Milestone 5 |
 
 Nothing marked as a placeholder pretends to work. See the [roadmap](#roadmap).
 
@@ -80,7 +80,7 @@ Copy `.env.example` to `.env` for local work. On Cloudflare Pages, add the same 
 Sync needs one D1 database and the Worker in `worker/`, both already described in `wrangler.jsonc`.
 
 1. Create the database once: `npx wrangler d1 create sanctuary-db`, then put the returned id in `wrangler.jsonc` under `d1_databases`.
-2. Apply the schema: `npx wrangler d1 migrations apply sanctuary-db --remote`. Do this before deploying a Worker that needs a new table. Milestone 4 adds `migrations/0002_tasks_and_journal.sql` (additive only).
+2. Apply the schema: `npx wrangler d1 migrations apply sanctuary-db --remote`. Do this before deploying a Worker that needs a new table. Milestone 4 adds `migrations/0002_tasks_and_journal.sql` and Milestone 5 adds `migrations/0003_vault.sql` (both additive only).
 3. Set `FIREBASE_PROJECT_ID` in `wrangler.jsonc` to your Firebase project id. Tokens issued for any other project are rejected.
 4. Deploy as below. Requests to `/api/*` always run the Worker, everything else is served as static files.
 
@@ -132,7 +132,7 @@ src/
     sync/         Sync engine (push, then pull) and the wire format shared with the Worker
   worker/         Cloudflare Worker: /api/sync/*, Firebase token verification, D1 queries
   migrations/     D1 schema (apply with Wrangler)
-    crypto/       Vault encryption (Milestone 5)
+    crypto/       Vault encryption, key wrapping and device unlock
     files/        File handling (Milestone 6)
 ```
 
@@ -150,13 +150,18 @@ Rules the code follows:
 
 Sanctuary is designed so that security does not depend on obscurity, but browser based security has real limits you should know about.
 
-* **Notes are encrypted in transit (HTTPS) and at rest (Cloudflare D1), but they are not end to end encrypted.** The service can technically read note text. End to end encryption arrives with the private Vault in Milestone 5, and only vault items will use it.
-* **The vault is not built yet.** Milestone 5 adds AES-256-GCM encryption with a key derived from a vault passphrase, a recovery key and optional biometric unlock. Until then, do not store anything sensitive in the app.
-* **Losing both your vault passphrase and your recovery key will permanently lock you out of encrypted data.** That is by design. Nobody, including the service operator, can recover it.
+* **Ordinary notes, tasks and journal entries are encrypted in transit (HTTPS) and at rest (Cloudflare D1), but they are not end to end encrypted.** The service can technically read them. Only the vault is end to end encrypted.
+* **How the vault works.** A random 256 bit key is made on your device. It is stored only in wrapped form: once under a key derived from your passphrase (PBKDF2-SHA256, 600,000 iterations, a floor the app and the server both enforce) and once under a key derived from a random recovery key (at least 160 bits). Items are encrypted with AES-256-GCM, a fresh IV every time, and each ciphertext is bound to its account, item, type and key generation, so it cannot be moved or swapped. Your passphrase and recovery key never leave the device.
+* **What the service can still see about the vault:** that you have one, how many items it holds, their sizes and timestamps, and the wrapped key. It cannot see titles or text, and it cannot open the wrapped key without your passphrase or recovery key.
+* **Losing both your vault passphrase and your recovery key will permanently lock you out of the vault.** That is by design. Nobody, including the service operator, can recover it. You can reset the vault, which deletes its contents everywhere and starts an empty one.
+* **Setting up a vault needs a connection**, so two devices can never create two different vaults. After that, you can open and use it offline. Vault notes are plain text for now. Files and images arrive with the Library.
+* **Locking.** The key lives only in memory and is dropped when the vault locks: after a period of inactivity (1 to 30 minutes, your choice), after the tab has been hidden for that long, or when you press Lock now. Pending edits are saved, encrypted, before the key is dropped. Each browser tab unlocks separately.
+* **Device unlock is optional and depends on your browser and device.** It uses WebAuthn with the PRF extension, so your fingerprint, face or screen lock releases a key held by the device's authenticator. That wrapped copy stays on the device and is never synced. Where it is not supported, Settings says so, and your passphrase always works. It is a convenience and does not replace the passphrase or the recovery key.
+* **Backups** from Settings include the vault only as ciphertext plus the wrapped key. They can only be opened with your passphrase or recovery key.
+* **Reminders only fire while Sanctuary is open.** A web app cannot wake a closed phone without a push service, and that is not built yet. Reminders appear as an in app banner and, if you allow it, a system notification. On a phone, add Sanctuary to your home screen first. True background reminders would need a push service and a scheduled Worker, and are a separate decision.
 * **Browser encryption cannot defend against a compromised device or browser**, malicious extensions, or cross site scripting that runs inside the app. This is why the app avoids unsafe HTML, validates input, and will ship with a Content Security Policy once the editor exists.
 * **Biometrics unlock a key stored on the device.** They are a convenience and do not replace encryption.
 * **Google sign in inside an installed iPhone or iPad web app** falls back to a redirect when pop-ups are blocked. Browsers that block third party storage can break that redirect when the site domain differs from the Firebase `authDomain`. Email and password sign in is unaffected. A full fix (serving the Firebase auth helper from your own domain through a Pages Function) is planned for the release milestone. See Firebase's guidance on best practices for `signInWithRedirect`.
-* **Reminders only fire while Sanctuary is open.** A web app cannot wake a closed phone without a push service, and that is not built yet. Reminders appear as an in app banner and, if you allow it, a system notification. On a phone, add Sanctuary to your home screen first. True background reminders would need a push service and a scheduled Worker, and are a separate decision.
 * **Service worker caches contain only the application shell**, never your content.
 * Firebase configuration values are public by design. Protection comes from verified identities and server side checks.
 
@@ -165,8 +170,8 @@ Sanctuary is designed so that security does not depend on obscurity, but browser
 1. **Foundation** (done)
 2. **Notes** (done): editor, folders, tags, search, favourites, automatic saving
 3. **Offline engine** (done): IndexedDB, local first writes, sync queue, conflict detection that keeps both versions, backup and export
-4. **Productivity** (this release): tasks, reminders, daily notes, journal, calendar
-5. **Private vault:** independent passphrase, encryption, recovery, biometric unlock
+4. **Productivity** (done): tasks, reminders, daily notes, journal, calendar
+5. **Private vault** (this release): independent passphrase, end to end encryption, recovery key, automatic locking, optional device unlock
 6. **Library and expansion:** files, attachments, previews, voice notes
 7. **Release:** security, offline, sync, cross device, accessibility and backup restoration testing
 

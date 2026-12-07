@@ -6,7 +6,6 @@ import { SettingsPage } from '@/modules/settings/SettingsPage'
 import { NotConfiguredScreen } from '@/modules/auth/NotConfigured'
 import { HomePage } from '@/modules/home/HomePage'
 import { LibraryPage } from '@/modules/library/LibraryPage'
-import { VaultPage } from '@/modules/vault/VaultPage'
 import { authService } from '@/services/auth'
 import { AppShell } from './AppShell'
 import { PublicOnly, RequireAuth } from './guards'
@@ -15,6 +14,7 @@ import { PublicOnly, RequireAuth } from './guards'
 const NotesModule = lazy(() => import('@/modules/notes/NotesModule'))
 const TasksModule = lazy(() => import('@/modules/tasks/TasksModule'))
 const JournalModule = lazy(() => import('@/modules/journal/JournalModule'))
+const VaultModule = lazy(() => import('@/modules/vault/VaultModule'))
 const loading = <div className="skeleton h-64 rounded-2xl" />
 
 export function App() {
@@ -35,7 +35,7 @@ export function App() {
           <Route path="notes/*" element={<Suspense fallback={<div className="skeleton h-64 rounded-2xl" />}><NotesModule /></Suspense>} />
           <Route path="tasks" element={<Suspense fallback={loading}><TasksModule /></Suspense>} />
           <Route path="journal" element={<Suspense fallback={loading}><JournalModule /></Suspense>} />
-          <Route path="vault" element={<VaultPage />} />
+          <Route path="vault" element={<Suspense fallback={loading}><VaultModule /></Suspense>} />
           <Route path="library" element={<LibraryPage />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>

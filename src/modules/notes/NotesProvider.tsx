@@ -3,50 +3,62 @@ import { authService } from '@/services/auth'
 import { requestPersistentStorage } from '@/services/local'
 import { SyncEngine } from '@/services/sync/engine'
 import { TasksStore, type TasksSnapshot } from '@/modules/tasks/store'
+import { VaultStore, type VaultSnapshot } from '@/modules/vault/store'
 import { NotesStore, type NotesSnapshot } from './store'
 
 const StoreContext = createContext<NotesStore | null>(null)
 const TasksContext = createContext<TasksStore | null>(null)
 const SyncContext = createContext<SyncEngine | null>(null)
+const VaultContext = createContext<VaultStore | null>(null)
 
 /** One store and one sync engine per signed in account. Mounted by the app shell, keyed by uid. */
 export function NotesProvider({ uid, children }: { uid: string; children: ReactNode }) {
   const store = useMemo(() => new NotesStore(uid), [uid])
   const tasks = useMemo(() => new TasksStore(uid), [uid])
-  const engine = useMemo(
-    () =>
-      new SyncEngine({
-        uid,
-        getDb: () => store.database,
-        getToken: (force) => authService.getIdToken(force),
-        onChanged: async () => {
-          await store.refresh()
-          await tasks.refresh()
-        },
-      }),
-    [uid, store, tasks],
-  )
+  // The vault needs the engine (to reach the cloud) and the engine needs the vault (to refresh it), so they are made together.
+  const { engine, vault } = useMemo(() => {
+    const holder: { vault: VaultStore | null } = { vault: null }
+    const engine = new SyncEngine({
+      uid,
+      getDb: () => store.database,
+      getToken: (force) => authService.getIdToken(force),
+      onChanged: async () => {
+        await store.refresh()
+        await tasks.refresh()
+        await holder.vault?.refresh()
+      },
+    })
+    holder.vault = new VaultStore(uid, engine)
+    return { engine, vault: holder.vault }
+  }, [uid, store, tasks])
   useEffect(() => {
     store.onLocalWrite = () => engine.schedule()
     tasks.onLocalWrite = () => engine.schedule()
+    vault.onLocalWrite = () => engine.schedule()
     let cancelled = false
     void Promise.all([store.init(), tasks.init()]).then(() => {
-      if (!cancelled) engine.start()
+      if (cancelled) return
+      engine.start()
+      void vault.init()
     })
     void requestPersistentStorage()
     return () => {
       cancelled = true
       store.onLocalWrite = null
       tasks.onLocalWrite = null
+      vault.onLocalWrite = null
       engine.stop()
       store.dispose()
       tasks.dispose()
+      vault.dispose()
     }
-  }, [store, tasks, engine])
+  }, [store, tasks, engine, vault])
   return (
     <StoreContext.Provider value={store}>
       <TasksContext.Provider value={tasks}>
-        <SyncContext.Provider value={engine}>{children}</SyncContext.Provider>
+        <SyncContext.Provider value={engine}>
+          <VaultContext.Provider value={vault}>{children}</VaultContext.Provider>
+        </SyncContext.Provider>
       </TasksContext.Provider>
     </StoreContext.Provider>
   )
@@ -79,6 +91,18 @@ export function useTasksStore(): TasksStore {
 
 export function useTasks(): TasksSnapshot & { store: TasksStore } {
   const store = useTasksStore()
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  return { ...snapshot, store }
+}
+
+export function useVaultStore(): VaultStore {
+  const store = useContext(VaultContext)
+  if (!store) throw new Error('useVaultStore must be used inside NotesProvider')
+  return store
+}
+
+export function useVault(): VaultSnapshot & { store: VaultStore } {
+  const store = useVaultStore()
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   return { ...snapshot, store }
 }

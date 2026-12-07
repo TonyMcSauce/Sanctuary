@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { exportBackup } from '@/modules/notes/backup'
 import { useAuth } from '@/app/AuthProvider'
-import { useNotes, useSync, useTasks } from '@/modules/notes/NotesProvider'
+import { useNotes, useSync, useTasks, useVaultStore } from '@/modules/notes/NotesProvider'
 import { syncLabel } from '@/services/sync/label'
 import { closeAllDatabases, databaseName, deleteDatabase, requestPersistentStorage, storageStatus, type StorageStatus } from '@/services/local'
 import { Button, Card, CardHeader, Pill } from '@/ui'
@@ -12,6 +12,7 @@ const mb = (n: number | null) => (n === null ? 'unknown' : n < 1024 * 1024 ? 'un
 export function DataCard() {
   const { store, notes, journal } = useNotes()
   const { store: tasksStore, tasks } = useTasks()
+  const vaultStore = useVaultStore()
   const sync = useSync()
   const { user } = useAuth()
   const info = syncLabel(sync)
@@ -29,7 +30,7 @@ export function DataCard() {
     setStatus(await storageStatus())
   }
   const backup = async () => {
-    const outcome = await exportBackup(store, tasksStore)
+    const outcome = await exportBackup(store, tasksStore, vaultStore)
     setMessage(outcome === 'cancelled' ? '' : outcome === 'shared' ? 'Backup shared.' : 'Backup downloaded to this device.')
   }
 

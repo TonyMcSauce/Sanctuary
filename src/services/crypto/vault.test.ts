@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { VaultCryptoError, changePassphrase, createVault, decodeRecoveryKey, decryptItem, encodeRecoveryKey, encryptItem, fromB64, regenerateRecovery, toB64, unlockVault, type VaultKeyRecord } from './vault'
+import { VaultCryptoError, changePassphrase, createDeviceUnlock, createVault, unlockWithDevice, decodeRecoveryKey, decryptItem, encodeRecoveryKey, encryptItem, fromB64, regenerateRecovery, toB64, unlockVault, type VaultKeyRecord } from './vault'
 
 const OWNER = 'user-1'
 const PASS = 'correct horse battery staple'
@@ -105,5 +105,22 @@ describe('vault crypto', () => {
   it('makes keys that cannot be exported', async () => {
     const { key } = await createVault(OWNER, PASS)
     await expect(crypto.subtle.exportKey('raw', key)).rejects.toBeTruthy()
+  })
+
+  it('opens with a device secret, and only the same secret, key generation and account', async () => {
+    const { record, key } = await createVault(OWNER, PASS)
+    const sealed = await encryptItem(key, ctx('a', record.key_id), { n: 5 })
+    const secret = () => new Uint8Array(32).map((_, i) => i + 1)
+    const salt = toB64(new Uint8Array(32).fill(3))
+    const blob = await createDeviceUnlock(OWNER, record, { passphrase: PASS }, secret(), 'cred-1', salt)
+    expect(JSON.stringify(blob)).not.toContain(toB64(secret()))
+    const opened = await unlockWithDevice(OWNER, record, blob, secret())
+    expect(await decryptItem(opened, ctx('a', record.key_id), sealed)).toEqual({ n: 5 })
+    await expect(unlockWithDevice(OWNER, record, blob, new Uint8Array(32).fill(9))).rejects.toMatchObject({ reason: 'wrong-secret' })
+    await expect(unlockWithDevice('someone-else', record, blob, secret())).rejects.toMatchObject({ reason: 'wrong-secret' })
+    await expect(unlockWithDevice(OWNER, record, { ...blob, credential_id: 'cred-2' }, secret())).rejects.toMatchObject({ reason: 'wrong-secret' })
+    const other = await createVault(OWNER, PASS)
+    await expect(unlockWithDevice(OWNER, other.record, blob, secret())).rejects.toMatchObject({ reason: 'wrong-secret' })
+    await expect(createDeviceUnlock(OWNER, record, { passphrase: 'wrong passphrase!' }, secret(), 'c', salt)).rejects.toMatchObject({ reason: 'wrong-secret' })
   })
 })

@@ -1,7 +1,8 @@
 import {
-  VaultCryptoError, changePassphrase as rewrapPassphrase, createVault, decryptItem, encryptItem, regenerateRecovery, unlockVault, MIN_PASSPHRASE_LENGTH,
-  type VaultKeyRecord,
+  VaultCryptoError, changePassphrase as rewrapPassphrase, createDeviceUnlock, createVault, decryptItem, encryptItem, regenerateRecovery, unlockVault, unlockWithDevice, MIN_PASSPHRASE_LENGTH,
+  type DeviceUnlock, type VaultKeyRecord,
 } from '@/services/crypto/vault'
+import { deviceUnlockSupported, enrollDevice, readDeviceSecret } from '@/services/crypto/webauthn'
 import { deleteRecordIf, getAllRecords, getMeta, modifyRecord, openUserDatabase, putRecord, setMeta } from '@/services/local'
 import { VAULT_KEY_META, purgeVaultData, type LocalVaultConflict, type LocalVaultItem, type SyncEngine } from '@/services/sync/engine'
 
@@ -24,6 +25,8 @@ export interface VaultSnapshot {
   status: VaultStatus
   notes: VaultNote[]
   autoLockMinutes: number
+  /** Unlocking with this device's own security (fingerprint, face or screen lock). */
+  deviceUnlock: 'unsupported' | 'off' | 'on'
   /** Human readable reason for the last problem, if any. */
   message: string | null
 }
@@ -35,6 +38,7 @@ interface Content {
 
 export const AUTO_LOCK_OPTIONS = [1, 5, 15, 30] as const
 const AUTO_LOCK_KEY = 'sanctuary:vault-autolock'
+const DEVICE_META = 'vault_device'
 const SAVE_DELAY_MS = 600
 const now = () => new Date().toISOString()
 
@@ -56,7 +60,7 @@ export interface VaultSetup {
 }
 
 export class VaultStore {
-  private snapshot: VaultSnapshot = { status: 'loading', notes: [], autoLockMinutes: readAutoLock(), message: null }
+  private snapshot: VaultSnapshot = { status: 'loading', notes: [], autoLockMinutes: readAutoLock(), deviceUnlock: 'unsupported', message: null }
   private listeners = new Set<() => void>()
   private db: IDBDatabase | null = null
   private key: CryptoKey | null = null
@@ -109,6 +113,7 @@ export class VaultStore {
       }
       this.watchActivity()
       await this.resolve()
+      await this.loadDevice()
     } catch (error) {
       this.set({ status: 'needs-connection', message: error instanceof Error ? error.message : 'The vault could not be opened on this device.' })
     }
@@ -134,6 +139,38 @@ export class VaultStore {
     return (await getMeta<VaultKeyRecord>(this.requireDb(), VAULT_KEY_META)) ?? null
   }
 
+  /** Device unlock is per device and never synced. A blob for an older vault is useless, so it is removed. */
+  private async loadDevice() {
+    const supported = await deviceUnlockSupported()
+    let blob = (await getMeta<DeviceUnlock | null>(this.requireDb(), DEVICE_META)) ?? null
+    if (blob && (!this.record || blob.key_id !== this.record.key_id)) {
+      await setMeta(this.requireDb(), DEVICE_META, null)
+      blob = null
+    }
+    this.set({ deviceUnlock: blob ? 'on' : supported ? 'off' : 'unsupported' })
+  }
+
+  async enableDeviceUnlock(via: Secret) {
+    if (!this.record) throw new Error('There is no vault on this device yet.')
+    const enrolled = await enrollDevice(this.uid)
+    const blob = await createDeviceUnlock(this.uid, this.record, via, enrolled.secret, enrolled.credentialId, enrolled.salt)
+    await setMeta(this.requireDb(), DEVICE_META, blob)
+    this.set({ deviceUnlock: 'on' })
+  }
+
+  async disableDeviceUnlock() {
+    await setMeta(this.requireDb(), DEVICE_META, null)
+    this.set({ deviceUnlock: (await deviceUnlockSupported()) ? 'off' : 'unsupported' })
+  }
+
+  async unlockWithDevice() {
+    if (!this.record) throw new Error('There is no vault on this device yet.')
+    const blob = await getMeta<DeviceUnlock | null>(this.requireDb(), DEVICE_META)
+    if (!blob) throw new Error('Device unlock is not set up on this device.')
+    const secret = await readDeviceSecret(blob.credential_id, blob.salt)
+    await this.afterUnlock(await unlockWithDevice(this.uid, this.record, blob, secret))
+  }
+
   /** Work out which state the vault page should be in. */
   async resolve() {
     this.record = await this.readRecord()
@@ -157,7 +194,8 @@ export class VaultStore {
       // The vault was reset somewhere else. The key in memory no longer matches anything stored.
       this.dropKey()
       this.record = record
-      this.set({ status: record ? 'locked' : 'no-vault', notes: [], message: 'This vault was reset on another device, so it was locked here.' })
+      await setMeta(this.requireDb(), DEVICE_META, null)
+      this.set({ status: record ? 'locked' : 'no-vault', notes: [], deviceUnlock: (await deviceUnlockSupported()) ? 'off' : 'unsupported', message: 'This vault was reset on another device, so it was locked here.' })
       return
     }
     this.record = record
@@ -209,6 +247,10 @@ export class VaultStore {
       this.record = fresh
       key = await unlockVault(this.uid, fresh, via)
     }
+    await this.afterUnlock(key)
+  }
+
+  private async afterUnlock(key: CryptoKey) {
     this.key = key
     this.touch()
     await this.resolveConflicts()
@@ -276,9 +318,10 @@ export class VaultStore {
         this.dropKey()
         await purgeVaultData(this.requireDb())
         await setMeta(this.requireDb(), VAULT_KEY_META, created.record)
+        await setMeta(this.requireDb(), DEVICE_META, null)
         this.record = created.record
         this.key = created.key
-        this.set({ status: 'unlocked', notes: [], message: null })
+        this.set({ status: 'unlocked', notes: [], deviceUnlock: (await deviceUnlockSupported()) ? 'off' : 'unsupported', message: null })
         this.touch()
         this.channel?.postMessage('changed')
       },
