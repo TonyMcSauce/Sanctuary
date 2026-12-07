@@ -1,5 +1,7 @@
 import {
   GoogleAuthProvider,
+  applyActionCode as firebaseApplyActionCode,
+  confirmPasswordReset as firebaseConfirmPasswordReset,
   createUserWithEmailAndPassword,
   onAuthStateChanged as firebaseOnAuthStateChanged,
   sendEmailVerification,
@@ -9,6 +11,8 @@ import {
   signInWithRedirect,
   signOut as firebaseSignOut,
   updateProfile,
+  verifyPasswordResetCode as firebaseVerifyPasswordResetCode,
+  type ActionCodeSettings,
   type Auth,
   type User,
 } from 'firebase/auth'
@@ -26,6 +30,12 @@ function toUser(user: User): SanctuaryUser {
     providerIds: user.providerData.map((p) => p.providerId),
   }
 }
+
+/**
+ * Email links open Sanctuary's own /auth/action page once the template action URL is
+ * configured in the Firebase console (see README), never a generic Firebase screen.
+ */
+const continueUrl = (path: string): ActionCodeSettings => ({ url: `${window.location.origin}${path}` })
 
 function requireAuth(): Auth {
   const auth = getFirebaseAuth()
@@ -52,7 +62,7 @@ export const authService: AuthService = {
       const credential = await createUserWithEmailAndPassword(auth, email.trim(), password)
       if (displayName?.trim()) await updateProfile(credential.user, { displayName: displayName.trim() })
       // Fire and forget: a failed email must not undo a successful registration.
-      sendEmailVerification(credential.user).catch(() => undefined)
+      sendEmailVerification(credential.user, continueUrl('/')).catch(() => undefined)
       // Supabase needs the `role` claim, which can land a moment after sign up.
       await credential.user.getIdToken(true).catch(() => undefined)
       return toUser(credential.user)
@@ -80,12 +90,25 @@ export const authService: AuthService = {
 
   signOut: () => guarded((auth) => firebaseSignOut(auth)),
 
-  resetPassword: (email) => guarded((auth) => sendPasswordResetEmail(auth, email.trim())),
+  resetPassword: (email) => guarded((auth) => sendPasswordResetEmail(auth, email.trim(), continueUrl('/login'))),
 
   sendVerificationEmail: () =>
     guarded(async (auth) => {
       if (!auth.currentUser) throw new AuthError('auth/user-not-found')
-      await sendEmailVerification(auth.currentUser)
+      await sendEmailVerification(auth.currentUser, continueUrl('/'))
+    }),
+
+  verifyPasswordResetCode: (code) => guarded((auth) => firebaseVerifyPasswordResetCode(auth, code)),
+
+  confirmPasswordReset: (code, newPassword) => guarded((auth) => firebaseConfirmPasswordReset(auth, code, newPassword)),
+
+  applyActionCode: (code) => guarded((auth) => firebaseApplyActionCode(auth, code)),
+
+  updateDisplayName: (name) =>
+    guarded(async (auth) => {
+      if (!auth.currentUser) throw new AuthError('auth/user-not-found')
+      await updateProfile(auth.currentUser, { displayName: name.trim() })
+      return toUser(auth.currentUser)
     }),
 
   reloadUser: () =>

@@ -24,6 +24,10 @@ const MESSAGES: Record<string, string> = {
   'auth/api-key-not-valid': 'The Firebase configuration looks incorrect. Please check your environment variables.',
   'auth/invalid-api-key': 'The Firebase configuration looks incorrect. Please check your environment variables.',
   'auth/configuration-not-found': 'Firebase Authentication is not set up for this project yet. Enable it in the Firebase console.',
+  'auth/expired-action-code': 'This link has expired. Please request a new one and try again.',
+  'auth/invalid-action-code': 'This link is no longer valid. It may have already been used. Please request a new one.',
+  'auth/unauthorized-continue-uri': 'This domain is not authorised yet. Add it to Firebase authorised domains.',
+  'auth/invalid-continue-uri': 'This domain is not authorised yet. Add it to Firebase authorised domains.',
   'auth/not-configured': 'Sanctuary is not connected to Firebase yet. Add your configuration to continue.',
 }
 

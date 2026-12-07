@@ -13,6 +13,11 @@ describe('friendlyAuthMessage', () => {
     expect(friendlyAuthMessage('auth/invalid-credential')).toBe(a)
   })
 
+  it('explains expired and used email links', () => {
+    expect(friendlyAuthMessage('auth/expired-action-code')).toMatch(/expired/)
+    expect(friendlyAuthMessage('auth/invalid-action-code')).toMatch(/no longer valid/)
+  })
+
   it('falls back safely for unknown or missing codes', () => {
     expect(friendlyAuthMessage('auth/something-new')).toBe(FALLBACK_AUTH_MESSAGE)
     expect(friendlyAuthMessage(undefined)).toBe(FALLBACK_AUTH_MESSAGE)
