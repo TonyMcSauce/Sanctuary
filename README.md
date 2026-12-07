@@ -13,6 +13,8 @@ This repository contains **Milestone 1: Foundation**. It is a polished, working 
 | Design system (light and dark, glass surfaces, accent colours, motion) | Done |
 | Responsive shell (phone bottom bar, tablet rail, desktop sidebar, keyboard shortcuts) | Done |
 | Firebase Authentication (sign up, sign in, Google, reset, verification, persistent sessions) | Done |
+| Branded email link page for password reset and verification (no generic Firebase screens) | Done |
+| Account settings (display name, change password, sign out) | Done |
 | Route guards, friendly error messages, "not configured" screen | Done |
 | PWA (manifest, icons, service worker for the app shell) | Done |
 | Database schema, indexes and Row Level Security for every entity | Done and tested |
@@ -70,7 +72,8 @@ Copy `.env.example` to `.env` for local work. On Cloudflare Pages, add the same 
 2. Add a **Web app** and copy its configuration into your environment variables.
 3. Go to **Authentication, Sign-in method** and enable **Email/Password**. Enable **Google** if you want Google sign in.
 4. Under **Authentication, Settings, Authorized domains**, add your Cloudflare Pages domain and any custom domain. `localhost` is included by default.
-5. Optional: customise the email templates under **Authentication, Templates**.
+5. **Point email links at Sanctuary's own page.** Go to **Authentication, Templates**. For both **Email address verification** and **Password reset**, click the pencil, choose **Customize action URL** and enter `https://<your-domain>/auth/action`. Without this, the links in emails open Firebase's generic hosted page instead of Sanctuary's. Firebase allows one action URL per project, so use a separate Firebase project for local development if you want to test the flow end to end.
+6. Optional: customise the wording and sender name of the email templates in the same place.
 
 ### 2. Connect Firebase to Supabase
 
@@ -78,7 +81,7 @@ Sanctuary uses Firebase UIDs as the canonical user identifier. Supabase verifies
 
 1. In Supabase, open **Authentication, Third-Party Auth** and add a **Firebase** integration with your Firebase project ID.
 2. Give every Firebase user a `role: "authenticated"` custom claim. Without it, requests run as the `anon` role and are denied. Pick one route:
-   * **Blocking functions** (needs Firebase Authentication with Identity Platform, which has a generous free tier):
+   * **Blocking functions** (needs the Identity Platform upgrade of Firebase Authentication):
 
      ```ts
      import { beforeUserCreated, beforeUserSignedIn } from 'firebase-functions/v2/identity'
@@ -90,6 +93,8 @@ Sanctuary uses Firebase UIDs as the canonical user identifier. Supabase verifies
    * **`onCreate` function** plus the Admin SDK `setCustomUserClaims`, then force a token refresh after sign up. Sanctuary already refreshes the token right after registration.
 
    Deploy with `firebase deploy --only functions`. Existing users need the claim assigned once with the Admin SDK.
+
+   **A note on cost, plainly.** Both routes rely on Cloud Functions, and Firebase requires the pay as you go **Blaze** plan to deploy them, which means attaching a billing account. Blocking functions also need the Identity Platform upgrade. Personal use normally stays inside the free monthly quotas, but you should check Firebase's current pricing pages and set a budget alert before enabling them. If you want to avoid any billing account, the alternative is a different database that can verify Firebase tokens without custom claims, which the database abstraction layer is designed to allow.
 3. Copy the Supabase URL and publishable key into your environment variables.
 
 ### 3. Create the database
@@ -124,10 +129,11 @@ What the migration gives you:
    | Framework preset | None (or Vite) |
    | Build command | `npm run build` |
    | Build output directory | `dist` |
-   | Environment variable | `NODE_VERSION` = `22` |
+
+   The repository includes a `.node-version` file, so Cloudflare builds with Node 22 automatically.
 
 4. Add the `VITE_` variables from the table above, for both Production and Preview.
-5. Deploy. `public/_redirects` makes client side routing work and `public/_headers` sets security headers and cache rules.
+5. Deploy. Cloudflare Pages serves `index.html` for unknown paths automatically when a project has no `404.html`, so client side routing works without a `_redirects` file. `public/_headers` sets security headers and cache rules.
 
 To install on a phone, open the deployed site in Safari (iOS, Share, Add to Home Screen) or Chrome (Android, Install app).
 
@@ -166,6 +172,7 @@ Sanctuary is designed so that security does not depend on obscurity, but browser
 * **Losing both your vault passphrase and your recovery key will permanently lock you out of encrypted data.** That is by design. Nobody, including the service operator, can recover it.
 * **Browser encryption cannot defend against a compromised device or browser**, malicious extensions, or cross site scripting that runs inside the app. This is why the app avoids unsafe HTML, validates input, and will ship with a Content Security Policy once the editor exists.
 * **Biometrics unlock a key stored on the device.** They are a convenience and do not replace encryption.
+* **Google sign in inside an installed iPhone or iPad web app** falls back to a redirect when pop-ups are blocked. Browsers that block third party storage can break that redirect when the site domain differs from the Firebase `authDomain`. Email and password sign in is unaffected. A full fix (serving the Firebase auth helper from your own domain through a Pages Function) is planned for the release milestone. See Firebase's guidance on best practices for `signInWithRedirect`.
 * **Service worker caches contain only the application shell**, never your content.
 * Firebase configuration values are public by design. Protection comes from verified identities and database policies.
 
