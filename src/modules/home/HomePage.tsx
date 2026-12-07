@@ -118,7 +118,7 @@ function TaskLines({ tasks, empty, today, compact }: { tasks: Task[]; empty: Rea
 
 function Stat({ value, label }: { value: number; label: string }) {
   return (
-    <div className="px-5 first:pl-0 last:pr-0">
+    <div className="md:px-5 md:first:pl-0 md:last:pr-0">
       <dd className="display text-[1.9rem]">{value}</dd>
       <dt className="mt-1 text-[0.82rem] text-ink-3">{label}</dt>
     </div>
@@ -207,7 +207,7 @@ export function HomePage() {
 
       <Card className="mt-14">
         <CardHeader icon={<ChartIcon size={18} />} title="Productivity overview" />
-        <dl className="grid grid-cols-2 gap-y-6 md:flex md:divide-x md:divide-[var(--line)]">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-6 md:flex md:divide-x md:divide-[var(--line)]">
           <Stat value={doneThisWeek} label="Tasks completed, last 7 days" />
           <Stat value={openCount} label="Open tasks" />
           <Stat value={overdue} label="Overdue" />
