@@ -21,16 +21,17 @@ afterEach(async () => {
 describe('saving notes', () => {
   it('saves content, bumps version and derives plain text', async () => {
     const n = await store.createNote()
-    const res = await store.saveContent(n.id, { title: 'Hi', content: doc('Body text') }, n.version)
+    const res = await store.saveContent(n.id, { title: 'Hi', content: doc('Body text') }, n.content_rev)
     expect(res.status).toBe('saved')
     const saved = store.getNote(n.id)!
     expect(saved.version).toBe(2)
+    expect(saved.content_rev).toBe(2)
     expect(saved.plain_text).toContain('Body text')
   })
 
   it('keeps an edit made on a stale copy as a Conflicted copy instead of overwriting', async () => {
     const n = await store.createNote()
-    await store.saveContent(n.id, { title: 'Original', content: doc('from tab 2') }, 1) // other tab saved: version 2
+    await store.saveContent(n.id, { title: 'Original', content: doc('from tab 2') }, 1) // other tab saved: revision 2
     const res = await store.saveContent(n.id, { title: 'Mine', content: doc('from tab 1') }, 1) // stale
     expect(res.status).toBe('conflict')
     expect(store.getNote(n.id)!.plain_text).toContain('from tab 2')
@@ -48,6 +49,16 @@ describe('saving notes', () => {
     ])
     expect(store.getNote(a.id)!.plain_text).toBe('alpha')
     expect(store.getNote(b.id)!.plain_text).toBe('beta')
+  })
+
+  it('favouriting or tagging does not make the open editor conflict on its next save', async () => {
+    const n = await store.createNote()
+    await store.setFavourite(n.id, true)
+    await store.addTag(n.id, 'x')
+    await store.moveNote(n.id, null)
+    const res = await store.saveContent(n.id, { title: 'still mine', content: doc('typed after') }, n.content_rev)
+    expect(res.status).toBe('saved')
+    expect(store.getSnapshot().notes.some((x) => x.title.includes('Conflicted'))).toBe(false)
   })
 
   it('metadata changes do not lose content', async () => {

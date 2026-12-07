@@ -1,6 +1,6 @@
 import { LayoutGroup, motion } from 'framer-motion'
 import { useCallback, useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { Button, LogoMark, Pill, Sheet, Wordmark, cn } from '@/ui'
 import {
   CheckIcon,
@@ -15,6 +15,7 @@ import {
   TasksIcon,
 } from '@/ui/icons'
 import { authService } from '@/services/auth'
+import { NotesProvider, useNotesStore } from '@/modules/notes/NotesProvider'
 import { useAuth } from './AuthProvider'
 import { BOTTOM_NAV, NAV_ITEMS, SETTINGS_ITEM, type NavItem } from './nav'
 import { useOnline } from './useOnline'
@@ -114,6 +115,7 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
 }
 
 function BottomNav() {
+  if (useMatch('/notes/:noteId')) return null
   return (
     <nav
       aria-label="Primary"
@@ -148,6 +150,7 @@ function BottomNav() {
 
 function MobileTopBar() {
   const online = useOnline()
+  if (useMatch('/notes/:noteId')) return null
   return (
     <header className="flex items-center justify-between pb-2 pt-[calc(0.75rem+var(--safe-top))] md:hidden">
       <Wordmark size={32} />
@@ -171,10 +174,11 @@ function MobileTopBar() {
 
 function VerifyBanner() {
   const { user, setUser } = useAuth()
+  const inNote = !!useMatch('/notes/:noteId')
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'checking' | 'error'>('idle')
   const [message, setMessage] = useState('')
 
-  if (!user || user.emailVerified || !user.providerIds.includes('password')) return null
+  if (!user || user.emailVerified || !user.providerIds.includes('password') || inNote) return null
 
   const resend = async () => {
     setState('sending')
@@ -220,8 +224,7 @@ function VerifyBanner() {
   )
 }
 
-const CREATE_OPTIONS = [
-  { label: 'New note', icon: <NotesIcon />, milestone: 2 },
+const COMING_SOON = [
   { label: 'New task', icon: <TasksIcon />, milestone: 4 },
   { label: 'Journal entry', icon: <JournalIcon />, milestone: 4 },
 ]
@@ -246,7 +249,15 @@ function useScrollingDown(): boolean {
 }
 
 function CreateFab() {
+  const store = useNotesStore()
+  const navigate = useNavigate()
+  const inNote = !!useMatch('/notes/:noteId')
   const [open, setOpen] = useState(false)
+  const newNote = async () => {
+    setOpen(false)
+    const note = await store.createNote()
+    navigate(`/notes/${note.id}`)
+  }
   const close = useCallback(() => setOpen(false), [])
   const hidden = useScrollingDown()
   return (
@@ -258,14 +269,19 @@ function CreateFab() {
         whileTap={{ scale: 0.92 }}
         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
         tabIndex={hidden ? -1 : 0}
-        className="fixed bottom-[calc(5.25rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-full bg-accent text-accent-fg shadow-[0_6px_18px_-4px_rgb(0_0_0/0.35)] md:bottom-8 md:right-8"
+        className={cn('fixed bottom-[calc(5.25rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-full bg-accent text-accent-fg shadow-[0_6px_18px_-4px_rgb(0_0_0/0.35)] md:bottom-8 md:right-8', inNote && 'max-md:hidden')}
       >
         <PlusIcon size={26} />
       </motion.button>
       <Sheet open={open} onClose={close} title="Create">
-        <p className="mb-3 text-[0.88rem] text-ink-2">Creation tools arrive with their modules. Here is what is coming.</p>
         <ul className="flex flex-col gap-2">
-          {CREATE_OPTIONS.map((o) => (
+          <li>
+            <button onClick={newNote} className="hairline flex w-full items-center gap-3 rounded-xl p-3.5 text-left hover:border-[var(--line-strong)]">
+              <span className="text-accent"><NotesIcon /></span>
+              <span className="flex-1 font-medium">New note</span>
+            </button>
+          </li>
+          {COMING_SOON.map((o) => (
             <li key={o.label} className="hairline flex items-center gap-3 rounded-xl p-3.5 opacity-80">
               <span className="text-ink-3">{o.icon}</span>
               <span className="flex-1 font-medium">{o.label}</span>
@@ -309,11 +325,14 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [toggle, navigate])
 
+  const wide = location.pathname.startsWith('/notes')
+  const { user } = useAuth()
   return (
+    <NotesProvider key={user?.uid} uid={user?.uid ?? 'anonymous'}>
     <div style={{ ['--sidebar-w' as string]: collapsed ? '72px' : '264px' }}>
       <Sidebar collapsed={collapsed} onToggle={toggle} />
       <main className="md:pl-[var(--sidebar-w)] md:transition-[padding] md:duration-300">
-        <div className="mx-auto w-full max-w-[72rem] px-5 pb-36 md:px-12 md:pb-24 md:pt-12">
+        <div className={cn('mx-auto w-full px-5 md:px-8 md:pt-8', wide ? 'max-w-none pb-4 md:pb-4' : 'max-w-[72rem] pb-36 md:px-12 md:pb-24 md:pt-12')}>
           <MobileTopBar />
           <VerifyBanner />
           {/* Enter only: an exit animation would re-render the new route inside the old one. */}
@@ -330,6 +349,7 @@ export function AppShell() {
       <BottomNav />
       <CreateFab />
     </div>
+    </NotesProvider>
   )
 }
 

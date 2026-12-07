@@ -12,6 +12,8 @@ export interface Note extends BaseRecord {
   tags: string[]
   favourite: boolean
   pinned: boolean
+  /** Counts content edits only. Favouriting, tagging or moving a note does not change it, so those never cause a save conflict. */
+  content_rev: number
 }
 
 export interface Folder extends BaseRecord {

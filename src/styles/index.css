@@ -196,3 +196,40 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Notes editor content. Typography only; colours come from the tokens. */
+.note-editor {
+  min-height: 40vh;
+  outline: none;
+  font-size: 1.02rem;
+  line-height: 1.7;
+  color: var(--ink);
+}
+.note-editor > * + * { margin-top: 0.75em; }
+.note-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.note-editor h1 { font-family: var(--font-display); font-size: 1.7rem; line-height: 1.25; margin-top: 1.2em; }
+.note-editor h2 { font-family: var(--font-display); font-size: 1.35rem; line-height: 1.3; margin-top: 1.1em; }
+.note-editor h3 { font-size: 1.1rem; font-weight: 600; margin-top: 1em; }
+.note-editor ul { list-style: disc; padding-left: 1.4rem; }
+.note-editor ol { list-style: decimal; padding-left: 1.4rem; }
+.note-editor li > p { margin: 0; }
+.note-editor ul[data-type='taskList'] { list-style: none; padding-left: 0.2rem; }
+.note-editor ul[data-type='taskList'] li { display: flex; gap: 0.6rem; align-items: flex-start; }
+.note-editor ul[data-type='taskList'] li > label { margin-top: 0.35rem; user-select: none; }
+.note-editor ul[data-type='taskList'] li[data-checked='true'] > div { color: var(--ink-3); text-decoration: line-through; }
+.note-editor input[type='checkbox'] { accent-color: var(--accent); width: 1rem; height: 1rem; }
+.note-editor blockquote { border-left: 3px solid var(--line-strong); padding-left: 1rem; color: var(--ink-2); }
+.note-editor pre { background: var(--line); border-radius: 0.6rem; padding: 0.8rem 1rem; overflow-x: auto; font-size: 0.9rem; }
+.note-editor code { background: var(--line); border-radius: 0.3rem; padding: 0.1em 0.35em; font-size: 0.92em; }
+.note-editor pre code { background: none; padding: 0; }
+.note-editor hr { border: 0; border-top: 1px solid var(--line-strong); margin: 1.4em 0; }
+.note-editor table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.note-editor th, .note-editor td { border: 1px solid var(--line-strong); padding: 0.45rem 0.65rem; vertical-align: top; }
+.note-editor th { background: var(--line); text-align: left; font-weight: 600; }
+.note-editor .selectedCell { background: var(--accent-soft); }

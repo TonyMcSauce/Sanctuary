@@ -1,5 +1,9 @@
 import { motion } from 'framer-motion'
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { displayTitle, preview } from '@/modules/notes/model'
+import { useNotes } from '@/modules/notes/NotesProvider'
+import type { DocJSON } from '@/modules/notes/types'
 import { SyncBadge } from '@/app/AppShell'
 import { useUser } from '@/app/AuthProvider'
 import { useOnline } from '@/app/useOnline'
@@ -15,6 +19,80 @@ function Cell({ children, className }: { children: React.ReactNode; className?: 
     <motion.div variants={item} className={className}>
       {children}
     </motion.div>
+  )
+}
+
+function textToDoc(text: string): DocJSON {
+  return {
+    type: 'doc',
+    content: text.split('\n').map((line) => (line ? { type: 'paragraph', content: [{ type: 'text', text: line }] } : { type: 'paragraph' })),
+  }
+}
+
+function QuickNote() {
+  const { store } = useNotes()
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const save = async () => {
+    if (!text.trim()) return
+    setBusy(true)
+    try {
+      // First line becomes the title, the rest the body.
+      const [first, ...rest] = text.trim().split('\n')
+      const body = rest.join('\n').trim()
+      await store.createNote({ title: first.slice(0, 120), content: body ? textToDoc(body) : null, plain_text: body })
+      setText('')
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2500)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && void save()}
+        placeholder="Capture a thought the moment it arrives"
+        aria-label="Quick note"
+        rows={4}
+        className="hairline w-full resize-none rounded-xl bg-transparent p-4 text-[0.95rem] outline-none focus:border-[var(--accent-line)]"
+      />
+      <div className="mt-3 flex items-center justify-between">
+        <span className="text-[0.82rem] text-ok" role="status">{saved ? 'Saved to your notes.' : ''}</span>
+        <Button size="sm" loading={busy} disabled={!text.trim()} onClick={save}>Save note</Button>
+      </div>
+    </>
+  )
+}
+
+function NoteLinks({ pinned }: { pinned: boolean }) {
+  const { notes, ready } = useNotes()
+  const navigate = useNavigate()
+  const list = notes
+    .filter((n) => !n.deleted_at && (pinned ? n.pinned : true))
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .slice(0, pinned ? 4 : 5)
+  if (!ready) return <div className="skeleton h-16 rounded-xl" />
+  if (list.length === 0)
+    return pinned ? (
+      <EmptyState compact icon={<PinIcon />} title="Nothing pinned" body="Pin the notes you reach for most." />
+    ) : (
+      <EmptyState compact icon={<NotesIcon />} title="Your notes will live here" body="The notes you touched last will be one tap away." />
+    )
+  return (
+    <ul className="flex flex-col">
+      {list.map((n) => (
+        <li key={n.id}>
+          <button onClick={() => navigate(`/notes/${n.id}`)} className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-[var(--line)]">
+            <span className="block truncate font-medium">{displayTitle(n)}</span>
+            {preview(n, 90) && <span className="block truncate text-[0.82rem] text-ink-2">{preview(n, 90)}</span>}
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -42,11 +120,8 @@ export function HomePage() {
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         <Cell className="md:col-span-2 xl:col-span-2">
           <Card className="h-full">
-            <CardHeader icon={<NotesIcon size={18} />} title="Quick note" action={<Pill>Milestone 2</Pill>} />
-            <div className="hairline rounded-xl p-4 text-ink-3">
-              <p className="text-[0.95rem]">Capture a thought the moment it arrives.</p>
-              <p className="mt-6 text-[0.8rem]">Notes switch on in Milestone 2, with automatic saving and offline writing.</p>
-            </div>
+            <CardHeader icon={<NotesIcon size={18} />} title="Quick note" action={<Link to="/notes" className="text-[0.82rem] font-medium text-accent">Open notes</Link>} />
+            <QuickNote />
           </Card>
         </Cell>
 
@@ -79,15 +154,15 @@ export function HomePage() {
 
         <Cell>
           <Card className="h-full">
-            <CardHeader icon={<PinIcon size={18} />} title="Pinned notes" action={<Pill>Milestone 2</Pill>} />
-            <EmptyState compact icon={<PinIcon />} title="Nothing pinned" body="Pin the notes you reach for most." />
+            <CardHeader icon={<PinIcon size={18} />} title="Pinned notes" />
+            <NoteLinks pinned />
           </Card>
         </Cell>
 
         <Cell className="md:col-span-2 xl:col-span-2">
           <Card className="h-full">
-            <CardHeader icon={<SparkIcon size={18} />} title="Recently edited" action={<Pill>Milestone 2</Pill>} />
-            <EmptyState compact icon={<NotesIcon />} title="Your notes will live here" body="The notes you touched last will be one tap away." />
+            <CardHeader icon={<SparkIcon size={18} />} title="Recently edited" />
+            <NoteLinks pinned={false} />
           </Card>
         </Cell>
 

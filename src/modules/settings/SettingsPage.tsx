@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { useAuth } from '@/app/AuthProvider'
+import { DataCard } from './DataCard'
 import { authService, toAuthError } from '@/services/auth'
 import { ACCENTS, Button, Card, CardHeader, Field, Pill, cn, useTheme, type ThemeMode } from '@/ui'
 import { CheckIcon, LogOutIcon, MonitorIcon, MoonIcon, SettingsIcon, SparkIcon, SunIcon } from '@/ui/icons'
@@ -150,6 +151,7 @@ export function SettingsPage() {
           {signOutError && <p role="alert" className="mt-3 text-[0.88rem] text-danger">{signOutError}</p>}
         </Card>
 
+        <DataCard />
       </div>
     </div>
   )

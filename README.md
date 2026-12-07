@@ -20,7 +20,8 @@ This repository contains **Milestone 1: Foundation**. It is a polished, working 
 | Database abstraction layer (no provider connected yet) | Done |
 | Cloud database (Cloudflare D1) | Milestone 3 |
 | Dashboard | Layout done, with honest empty states until its modules exist |
-| Notes, Tasks, Journal, Library, Vault | Placeholders marked "Coming in Milestone N" |
+| Notes: rich editor, folders, tags, favourites, pins, search, Trash, automatic saving, backup export | Done (Milestone 2) |
+| Tasks, Journal, Library, Vault | Placeholders marked "Coming in Milestone N" |
 | IndexedDB, offline writes, sync, conflict resolution | Milestone 3 |
 | Vault encryption | Milestone 5 |
 
@@ -125,7 +126,7 @@ Rules the code follows:
 
 * **Authentication and database are independent.** Only `services/auth` imports Firebase. Only `services/db` will talk to a cloud database. Modules use `authService` and `db`, so either provider can be replaced by writing one adapter.
 * **The cloud API will never trust the frontend for identity.** When D1 arrives, a Worker will verify each Firebase ID token and only ever return that user's rows.
-* **Account isolation for local data** is decided up front: one IndexedDB database per Firebase UID, wiped on sign out (implemented in Milestone 3).
+* **Account isolation for local data** is decided up front: one IndexedDB database per Firebase UID. Signing out keeps the data on the device, because until sync arrives (Milestone 3) it is the only copy. Another account on the same browser cannot see it. A deliberate "remove data from this device" option comes with sync.
 * **Theme and accent** are display preferences stored in `localStorage`. No user content is ever stored there.
 
 ## Security notes and limitations
@@ -142,8 +143,8 @@ Sanctuary is designed so that security does not depend on obscurity, but browser
 
 ## Roadmap
 
-1. **Foundation** (this release)
-2. **Notes:** editor, folders, tags, search, favourites, automatic saving
+1. **Foundation** (done)
+2. **Notes** (this release): editor, folders, tags, search, favourites, automatic saving
 3. **Offline engine:** IndexedDB, local first writes, sync queue, conflict detection and resolution, backup and export
 4. **Productivity:** tasks, reminders, daily notes, journal, calendar
 5. **Private vault:** independent passphrase, encryption, recovery, biometric unlock
