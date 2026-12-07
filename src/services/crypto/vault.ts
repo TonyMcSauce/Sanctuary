@@ -11,34 +11,18 @@
  * ciphertext cannot be moved to another item, another account, or another key generation.
  */
 
-const FORMAT = 1
+import type { Sealed, VaultKeyRecord, WrapKdf } from './types'
+import { VAULT_FORMAT } from './types'
+
+export type { Sealed, VaultKeyRecord, WrapKdf } from './types'
+
+const FORMAT = VAULT_FORMAT
 export const KDF_ITERATIONS = 600_000
 /** A record asking for fewer iterations than this is treated as tampered with. */
-export const MIN_KDF_ITERATIONS = 600_000
+import { MIN_KDF_ITERATIONS_WIRE } from './limits'
+export const MIN_KDF_ITERATIONS = MIN_KDF_ITERATIONS_WIRE
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
-
-export interface Sealed {
-  iv: string
-  ct: string
-}
-
-export interface WrapKdf {
-  alg: 'PBKDF2-SHA256' | 'HKDF-SHA256'
-  iterations: number
-  salt: string
-}
-
-export interface VaultKeyRecord {
-  v: typeof FORMAT
-  /** Which vault key this is. Changes only when the vault is reset. Items carry it too. */
-  key_id: string
-  /** Increases on every passphrase or recovery key change, so devices can detect a stale copy. */
-  key_version: number
-  pass: Sealed & { kdf: WrapKdf }
-  recovery: Sealed & { kdf: WrapKdf }
-  updated_at: string
-}
 
 export class VaultCryptoError extends Error {
   constructor(readonly reason: 'wrong-secret' | 'tampered' | 'weak-kdf' | 'bad-recovery-key', message: string) {

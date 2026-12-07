@@ -1,3 +1,4 @@
+import type { VaultKeyRecord } from '../crypto/types'
 /** The wire format shared by the app and the sync Worker. Types only, no code. */
 
 export interface DocJSONWire {
@@ -82,6 +83,21 @@ export interface TaskWire extends TaskFields {
   updated_at: string
 }
 
+/** A vault item as the server sees it: opaque ciphertext plus the few fields needed to sync it. */
+export interface VaultItemWire {
+  id: string
+  /** Which vault key encrypted it. The server refuses items for any other key. */
+  key_id: string
+  kind: 'note'
+  /** Increases by one per accepted change. The server's own count. */
+  version: number
+  created_at: string
+  updated_at: string
+  deleted_at: string | null
+  iv: string
+  ct: string
+}
+
 export type WithSeq<T> = T & { seq: number }
 
 export interface PushRequest {
@@ -91,6 +107,8 @@ export interface PushRequest {
   folders: { record: FolderWire }[]
   /** `fields` holds only the fields this device changed since the cloud last confirmed the task. */
   tasks?: { record: TaskWire; fields: Partial<TaskFields> }[]
+  /** `base_version` is the server version this device last saw, or 0 for a new item. */
+  vault_items?: { record: VaultItemWire; base_version: number }[]
 }
 
 export type PushStatus = 'ok' | 'conflict' | 'rejected'
@@ -106,17 +124,34 @@ export interface PushResponse {
   notes: PushResult<NoteWire>[]
   folders: PushResult<FolderWire>[]
   tasks: PushResult<TaskWire>[]
+  vault_items: PushResult<VaultItemWire>[]
 }
 
 export interface PullResponse {
   notes: WithSeq<NoteWire>[]
   folders: WithSeq<FolderWire>[]
   tasks: WithSeq<TaskWire>[]
+  vault_items: WithSeq<VaultItemWire>[]
+  /** The wrapped vault key, when it changed since `since`. */
+  vault_key: WithSeq<{ record: VaultKeyRecord }> | null
   /** Pass this as `since` next time. */
   cursor: number
   more: boolean
 }
 
+export type VaultKeyRequest =
+  | { op: 'create'; record: VaultKeyRecord }
+  | { op: 'update'; record: VaultKeyRecord; base_version: number }
+  /** Start over: needs the key id being replaced, and removes every item encrypted under it. */
+  | { op: 'reset'; record: VaultKeyRecord; replaces_key_id: string }
+
+export interface VaultKeyResponse {
+  status: 'ok' | 'conflict'
+  record: VaultKeyRecord | null
+}
+
+export const MAX_VAULT_PUSH_ITEMS = 20
+export const MAX_VAULT_CT = 900_000
 export const MAX_PUSH_ITEMS = 50
 export const TASK_STORE = 'tasks'
 export const MAX_CONTENT_BYTES = 900_000

@@ -1,4 +1,6 @@
-import { MAX_CONTENT_BYTES, META_KEYS, TASK_FIELD_KEYS, type FolderWire, type NoteMeta, type NoteWire, type SubtaskWire, type TaskFields, type TaskWire } from '../src/services/sync/protocol'
+import { MAX_VAULT_CT, MAX_CONTENT_BYTES, META_KEYS, TASK_FIELD_KEYS, type FolderWire, type NoteMeta, type NoteWire, type SubtaskWire, type TaskFields, type TaskWire, type VaultItemWire, type VaultKeyRequest } from '../src/services/sync/protocol'
+import { MIN_KDF_ITERATIONS_WIRE } from '../src/services/crypto/limits'
+import type { VaultKeyRecord } from '../src/services/crypto/types'
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -108,3 +110,45 @@ export function parseTask(value: unknown): TaskWire | null {
 }
 
 export { isInt, isObject }
+
+const B64 = /^[A-Za-z0-9+/]+={0,2}$/
+
+export function parseVaultItem(value: unknown): VaultItemWire | null {
+  if (!isObject(value)) return null
+  const v = value
+  if (typeof v.id !== 'string' || !ID.test(v.id) || typeof v.key_id !== 'string' || !ID.test(v.key_id)) return null
+  if (v.kind !== 'note') return null
+  if (!isInt(v.version, 0)) return null
+  if (!isStr(v.created_at, 40) || !isStr(v.updated_at, 40) || !isNullableStr(v.deleted_at, 40)) return null
+  if (!isStr(v.iv, 24) || !B64.test(v.iv) || !isStr(v.ct, MAX_VAULT_CT) || !B64.test(v.ct) || v.ct.length < 24) return null
+  return { id: v.id, key_id: v.key_id, kind: 'note', version: v.version, created_at: v.created_at, updated_at: v.updated_at, deleted_at: v.deleted_at as string | null, iv: v.iv, ct: v.ct }
+}
+
+const parseSealed = (v: unknown): { iv: string; ct: string } | null =>
+  isObject(v) && isStr(v.iv, 24) && B64.test(v.iv) && isStr(v.ct, 200) && B64.test(v.ct) ? { iv: v.iv, ct: v.ct } : null
+
+const parseKdf = (v: unknown, alg: 'PBKDF2-SHA256' | 'HKDF-SHA256') => {
+  if (!isObject(v) || v.alg !== alg || !isStr(v.salt, 64) || !B64.test(v.salt) || !isInt(v.iterations, 0)) return null
+  if (alg === 'PBKDF2-SHA256' && (v.iterations < MIN_KDF_ITERATIONS_WIRE || v.iterations > 10_000_000)) return null
+  return { alg, iterations: v.iterations, salt: v.salt }
+}
+
+/** The wrapped key record. The server cannot read it, but it can refuse weak or malformed ones. */
+export function parseVaultKeyRecord(value: unknown): VaultKeyRecord | null {
+  if (!isObject(value) || value.v !== 1) return null
+  if (typeof value.key_id !== 'string' || !ID.test(value.key_id) || !isInt(value.key_version, 1) || !isStr(value.updated_at, 40)) return null
+  const pass = isObject(value.pass) ? { sealed: parseSealed(value.pass), kdf: parseKdf(value.pass.kdf, 'PBKDF2-SHA256') } : null
+  const recovery = isObject(value.recovery) ? { sealed: parseSealed(value.recovery), kdf: parseKdf(value.recovery.kdf, 'HKDF-SHA256') } : null
+  if (!pass?.sealed || !pass.kdf || !recovery?.sealed || !recovery.kdf) return null
+  return { v: 1, key_id: value.key_id, key_version: value.key_version, updated_at: value.updated_at, pass: { ...pass.sealed, kdf: pass.kdf }, recovery: { ...recovery.sealed, kdf: recovery.kdf } }
+}
+
+export function parseVaultKeyRequest(value: unknown): VaultKeyRequest | null {
+  if (!isObject(value)) return null
+  const record = parseVaultKeyRecord(value.record)
+  if (!record) return null
+  if (value.op === 'create') return { op: 'create', record }
+  if (value.op === 'update' && isInt(value.base_version, 1)) return { op: 'update', record, base_version: value.base_version }
+  if (value.op === 'reset' && typeof value.replaces_key_id === 'string' && ID.test(value.replaces_key_id)) return { op: 'reset', record, replaces_key_id: value.replaces_key_id }
+  return null
+}

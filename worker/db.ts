@@ -1,4 +1,5 @@
-import type { FolderWire, NoteMeta, NoteWire, PushResult, TaskFields, TaskWire, WithSeq } from '../src/services/sync/protocol'
+import type { VaultKeyRecord } from '../src/services/crypto/types'
+import type { FolderWire, NoteMeta, NoteWire, PushResult, TaskFields, TaskWire, VaultItemWire, VaultKeyRequest, VaultKeyResponse, WithSeq } from '../src/services/sync/protocol'
 
 interface NoteRow {
   id: string; owner_id: string; seq: number; version: number; content_rev: number; created_at: string; updated_at: string
@@ -13,6 +14,16 @@ interface FolderRow {
   id: string; owner_id: string; seq: number; version: number; created_at: string; updated_at: string
   deleted_at: string | null; name: string; parent_id: string | null
 }
+
+interface VaultItemRow {
+  id: string; owner_id: string; seq: number; version: number; key_id: string; kind: string; created_at: string; updated_at: string
+  deleted_at: string | null; iv: string; ct: string
+}
+interface VaultKeyRow { owner_id: string; key_id: string; key_version: number; record: string; seq: number; updated_at: string }
+
+const vaultItemFromRow = (r: VaultItemRow): WithSeq<VaultItemWire> => ({
+  id: r.id, seq: r.seq, version: r.version, key_id: r.key_id, kind: 'note', created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at, iv: r.iv, ct: r.ct,
+})
 
 const noteFromRow = (r: NoteRow): WithSeq<NoteWire> => ({
   id: r.id, seq: r.seq, version: r.version, content_rev: r.content_rev, created_at: r.created_at, updated_at: r.updated_at,
@@ -172,27 +183,117 @@ export async function pull(db: D1Database, uid: string, since: number, limit: nu
       `SELECT 'note' AS kind, id, seq FROM notes WHERE owner_id = ?1 AND seq > ?2
        UNION ALL SELECT 'folder' AS kind, id, seq FROM folders WHERE owner_id = ?1 AND seq > ?2
        UNION ALL SELECT 'task' AS kind, id, seq FROM tasks WHERE owner_id = ?1 AND seq > ?2
+       UNION ALL SELECT 'vault_item' AS kind, id, seq FROM vault_items WHERE owner_id = ?1 AND seq > ?2 AND key_id = (SELECT key_id FROM vault_keys WHERE owner_id = ?1)
+       UNION ALL SELECT 'vault_key' AS kind, owner_id AS id, seq FROM vault_keys WHERE owner_id = ?1 AND seq > ?2
        ORDER BY seq LIMIT ?3`,
     )
     .bind(uid, since, limit + 1)
-    .all<{ kind: 'note' | 'folder' | 'task'; id: string; seq: number }>()
+    .all<{ kind: 'note' | 'folder' | 'task' | 'vault_item' | 'vault_key'; id: string; seq: number }>()
   const rows = ids.results
   const more = rows.length > limit
   const page = more ? rows.slice(0, limit) : rows
   const noteIds = page.filter((r) => r.kind === 'note').map((r) => r.id)
   const folderIds = page.filter((r) => r.kind === 'folder').map((r) => r.id)
   const taskIds = page.filter((r) => r.kind === 'task').map((r) => r.id)
-  const load = async <T>(table: 'notes' | 'folders' | 'tasks', list: string[]) => {
+  const vaultItemIds = page.filter((r) => r.kind === 'vault_item').map((r) => r.id)
+  const vaultKeySeq = page.find((r) => r.kind === 'vault_key')?.seq
+  const load = async <T>(table: 'notes' | 'folders' | 'tasks' | 'vault_items', list: string[]) => {
     if (list.length === 0) return [] as T[]
     const res = await db.prepare(`SELECT * FROM ${table} WHERE owner_id = ? AND id IN (${list.map(() => '?').join(',')})`).bind(uid, ...list).all<T>()
     return res.results
   }
-  const [noteRows, folderRows, taskRows] = await Promise.all([load<NoteRow>('notes', noteIds), load<FolderRow>('folders', folderIds), load<TaskRow>('tasks', taskIds)])
+  const [noteRows, folderRows, taskRows, vaultItemRows, keyRow] = await Promise.all([
+    load<NoteRow>('notes', noteIds), load<FolderRow>('folders', folderIds), load<TaskRow>('tasks', taskIds), load<VaultItemRow>('vault_items', vaultItemIds),
+    vaultKeySeq === undefined ? Promise.resolve(null) : db.prepare('SELECT * FROM vault_keys WHERE owner_id = ?').bind(uid).first<VaultKeyRow>(),
+  ])
   return {
     notes: noteRows.map(noteFromRow).sort((a, b) => a.seq - b.seq),
     folders: folderRows.map(folderFromRow).sort((a, b) => a.seq - b.seq),
     tasks: taskRows.map(taskFromRow).sort((a, b) => a.seq - b.seq),
+    vault_items: vaultItemRows.map(vaultItemFromRow).sort((a, b) => a.seq - b.seq),
+    vault_key: keyRow ? { record: JSON.parse(keyRow.record) as VaultKeyRecord, seq: keyRow.seq } : null,
     cursor: page.length ? page[page.length - 1].seq : since,
     more,
   }
+}
+
+/**
+ * Vault items are opaque. The server checks ownership, that the item belongs to the CURRENT vault key,
+ * and a simple version check. It cannot merge anything, so a stale push is a conflict the device resolves.
+ */
+export async function pushVaultItem(db: D1Database, uid: string, incoming: VaultItemWire, baseVersion: number): Promise<PushResult<VaultItemWire>> {
+  const key = await db.prepare('SELECT key_id FROM vault_keys WHERE owner_id = ?').bind(uid).first<{ key_id: string }>()
+  if (!key) return { id: incoming.id, status: 'rejected', reason: 'no_vault' }
+  if (key.key_id !== incoming.key_id) return { id: incoming.id, status: 'rejected', reason: 'key_mismatch' }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = await db.prepare('SELECT * FROM vault_items WHERE id = ?').bind(incoming.id).first<VaultItemRow>()
+    if (existing && existing.owner_id !== uid) return { id: incoming.id, status: 'rejected', reason: 'forbidden' }
+    if (!existing) {
+      if (baseVersion !== 0) return { id: incoming.id, status: 'rejected', reason: 'key_mismatch' }
+      const [, insert] = await db.batch([
+        bump(db, uid),
+        db.prepare(
+          `INSERT INTO vault_items (id, owner_id, seq, version, key_id, kind, created_at, updated_at, deleted_at, iv, ct)
+           VALUES (?, ?, ${SEQ}, 1, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+        ).bind(incoming.id, uid, uid, incoming.key_id, incoming.kind, incoming.created_at, incoming.updated_at, incoming.deleted_at, incoming.iv, incoming.ct),
+      ])
+      if (insert.meta.changes > 0) {
+        const row = await db.prepare('SELECT * FROM vault_items WHERE id = ? AND owner_id = ?').bind(incoming.id, uid).first<VaultItemRow>()
+        return { id: incoming.id, status: 'ok', record: vaultItemFromRow(row!) }
+      }
+      continue
+    }
+    if (existing.key_id !== incoming.key_id) return { id: incoming.id, status: 'rejected', reason: 'key_mismatch' }
+    if (existing.version !== baseVersion) return { id: incoming.id, status: 'conflict', record: vaultItemFromRow(existing) }
+    const [, update] = await db.batch([
+      bump(db, uid),
+      db.prepare(`UPDATE vault_items SET seq = ${SEQ}, version = version + 1, updated_at = ?, deleted_at = ?, iv = ?, ct = ? WHERE id = ? AND owner_id = ? AND version = ?`)
+        .bind(uid, incoming.updated_at, incoming.deleted_at, incoming.iv, incoming.ct, incoming.id, uid, existing.version),
+    ])
+    if (update.meta.changes === 0) continue
+    const row = await db.prepare('SELECT * FROM vault_items WHERE id = ? AND owner_id = ?').bind(incoming.id, uid).first<VaultItemRow>()
+    return { id: incoming.id, status: 'ok', record: vaultItemFromRow(row!) }
+  }
+  return { id: incoming.id, status: 'rejected', reason: 'busy' }
+}
+
+const currentKey = async (db: D1Database, uid: string): Promise<VaultKeyResponse> => {
+  const row = await db.prepare('SELECT * FROM vault_keys WHERE owner_id = ?').bind(uid).first<VaultKeyRow>()
+  return { status: 'conflict', record: row ? (JSON.parse(row.record) as VaultKeyRecord) : null }
+}
+
+/** The one place the wrapped vault key changes. First writer wins, and every change is a compare and swap. */
+export async function changeVaultKey(db: D1Database, uid: string, req: VaultKeyRequest): Promise<VaultKeyResponse> {
+  const row = await db.prepare('SELECT * FROM vault_keys WHERE owner_id = ?').bind(uid).first<VaultKeyRow>()
+  const record = JSON.stringify(req.record)
+  if (req.op === 'create') {
+    if (row || req.record.key_version !== 1) return currentKey(db, uid)
+    const [, insert] = await db.batch([
+      bump(db, uid),
+      db.prepare(`INSERT INTO vault_keys (owner_id, key_id, key_version, record, seq, updated_at) VALUES (?, ?, 1, ?, ${SEQ}, ?) ON CONFLICT(owner_id) DO NOTHING`)
+        .bind(uid, req.record.key_id, record, uid, req.record.updated_at),
+    ])
+    return insert.meta.changes > 0 ? { status: 'ok', record: req.record } : currentKey(db, uid)
+  }
+  if (!row) return currentKey(db, uid)
+  if (req.op === 'update') {
+    if (req.record.key_id !== row.key_id || req.record.key_version !== req.base_version + 1 || row.key_version !== req.base_version) return currentKey(db, uid)
+    const [, update] = await db.batch([
+      bump(db, uid),
+      db.prepare(`UPDATE vault_keys SET key_version = ?, record = ?, seq = ${SEQ}, updated_at = ? WHERE owner_id = ? AND key_id = ? AND key_version = ?`)
+        .bind(req.record.key_version, record, uid, req.record.updated_at, uid, row.key_id, req.base_version),
+    ])
+    return update.meta.changes > 0 ? { status: 'ok', record: req.record } : currentKey(db, uid)
+  }
+  // reset
+  if (row.key_id !== req.replaces_key_id || req.record.key_id === row.key_id || req.record.key_version !== 1) return currentKey(db, uid)
+  const [, update] = await db.batch([
+    bump(db, uid),
+    db.prepare(`UPDATE vault_keys SET key_id = ?, key_version = 1, record = ?, seq = ${SEQ}, updated_at = ? WHERE owner_id = ? AND key_id = ?`)
+      .bind(req.record.key_id, record, uid, req.record.updated_at, uid, req.replaces_key_id),
+  ])
+  if (update.meta.changes === 0) return currentKey(db, uid)
+  // Items for the old key can no longer be pushed or pulled. Remove them for good.
+  await db.prepare('DELETE FROM vault_items WHERE owner_id = ? AND key_id != ?').bind(uid, req.record.key_id).run()
+  return { status: 'ok', record: req.record }
 }

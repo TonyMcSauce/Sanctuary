@@ -1,7 +1,7 @@
-import { MAX_PUSH_ITEMS, type PushResponse } from '../src/services/sync/protocol'
+import { MAX_PUSH_ITEMS, MAX_VAULT_PUSH_ITEMS, type PushResponse } from '../src/services/sync/protocol'
 import type { VerifyToken } from './auth'
-import { pull, pushFolder, pushNote, pushTask } from './db'
-import { isInt, isObject, parseFolder, parseMeta, parseNote, parseTask, parseTaskFields } from './validate'
+import { changeVaultKey, pull, pushFolder, pushNote, pushTask, pushVaultItem } from './db'
+import { isInt, isObject, parseFolder, parseMeta, parseNote, parseTask, parseTaskFields, parseVaultItem, parseVaultKeyRequest } from './validate'
 
 export interface Env {
   DB: D1Database
@@ -24,7 +24,7 @@ export async function handleApi(request: Request, db: D1Database, verify: Verify
   const route = url.pathname.replace(/\/+$/, '')
 
   if (route === '/api/health') return request.method === 'GET' ? json({ ok: true }) : fail(405, 'method_not_allowed')
-  if (route !== '/api/sync/push' && route !== '/api/sync/pull') return fail(404, 'not_found')
+  if (route !== '/api/sync/push' && route !== '/api/sync/pull' && route !== '/api/vault/key') return fail(404, 'not_found')
 
   const header = request.headers.get('authorization') ?? ''
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
@@ -55,12 +55,20 @@ export async function handleApi(request: Request, db: D1Database, verify: Verify
   } catch {
     return fail(400, 'bad_json')
   }
+  if (route === '/api/vault/key') {
+    const req = parseVaultKeyRequest(body)
+    return req ? json(await changeVaultKey(db, uid, req)) : fail(400, 'bad_request')
+  }
   if (!isObject(body) || !Array.isArray(body.notes) || !Array.isArray(body.folders)) return fail(400, 'bad_request')
   const taskItems = Array.isArray(body.tasks) ? body.tasks : []
   if (body.tasks !== undefined && !Array.isArray(body.tasks)) return fail(400, 'bad_request')
   if (body.notes.length > MAX_PUSH_ITEMS || body.folders.length > MAX_PUSH_ITEMS || taskItems.length > MAX_PUSH_ITEMS) return fail(413, 'too_many_items')
 
-  const result: PushResponse = { notes: [], folders: [], tasks: [] }
+  const vaultItems = Array.isArray(body.vault_items) ? body.vault_items : []
+  if (body.vault_items !== undefined && !Array.isArray(body.vault_items)) return fail(400, 'bad_request')
+  if (vaultItems.length > MAX_VAULT_PUSH_ITEMS) return fail(413, 'too_many_items')
+
+  const result: PushResponse = { notes: [], folders: [], tasks: [], vault_items: [] }
   // Folders first, so a note's folder exists by the time the note arrives.
   for (const item of body.folders) {
     const record = parseFolder(isObject(item) ? item.record : null)
@@ -78,6 +86,15 @@ export async function handleApi(request: Request, db: D1Database, verify: Verify
       continue
     }
     result.tasks.push(await pushTask(db, uid, record, fields))
+  }
+  for (const item of vaultItems) {
+    const record = parseVaultItem(isObject(item) ? item.record : null)
+    const base = isObject(item) ? item.base_version : null
+    if (!record || !isInt(base)) {
+      result.vault_items.push({ id: isObject(item) && isObject(item.record) ? String(item.record.id ?? '') : '', status: 'rejected', reason: 'invalid' })
+      continue
+    }
+    result.vault_items.push(await pushVaultItem(db, uid, record, base))
   }
   for (const item of body.notes) {
     const record = parseNote(isObject(item) ? item.record : null)
