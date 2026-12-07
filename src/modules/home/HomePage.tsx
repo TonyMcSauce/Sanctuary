@@ -2,11 +2,11 @@ import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { displayTitle, preview } from '@/modules/notes/model'
-import { useNotes } from '@/modules/notes/NotesProvider'
+import { useNotes, useSync } from '@/modules/notes/NotesProvider'
+import { syncLabel } from '@/services/sync/label'
 import type { DocJSON } from '@/modules/notes/types'
 import { SyncBadge } from '@/app/AppShell'
 import { useUser } from '@/app/AuthProvider'
-import { useOnline } from '@/app/useOnline'
 import { Button, Card, CardHeader, EmptyState, Pill } from '@/ui'
 import { BellIcon, ChartIcon, CheckIcon, CloudIcon, JournalIcon, NotesIcon, PinIcon, SparkIcon, TasksIcon } from '@/ui/icons'
 import { firstNameFor, formatLongDate, greetingFor } from './greeting'
@@ -98,7 +98,7 @@ function NoteLinks({ pinned }: { pinned: boolean }) {
 
 export function HomePage() {
   const user = useUser()
-  const online = useOnline()
+  const sync = useSync()
   const now = new Date()
   const name = firstNameFor(user)
 
@@ -128,12 +128,10 @@ export function HomePage() {
         <Cell>
           <Card className="h-full">
             <CardHeader icon={<CloudIcon size={18} />} title="Sync" action={<SyncBadge />} />
-            <p className="text-[0.92rem] text-ink-2">
-              {online ? 'You are connected.' : 'You are offline.'} Offline writing and automatic cloud sync arrive in Milestone 3.
-            </p>
+            <p className="text-[0.92rem] text-ink-2">{syncLabel(sync).detail}</p>
             <div className="mt-4 flex items-center justify-between rounded-xl bg-[var(--line)] px-4 py-3 text-[0.85rem]">
               <span className="text-ink-3">Last successful sync</span>
-              <span className="font-medium">Not yet</span>
+              <span className="font-medium">{sync.lastSyncAt ? new Date(sync.lastSyncAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not yet'}</span>
             </div>
           </Card>
         </Cell>

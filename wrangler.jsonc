@@ -1,11 +1,25 @@
 {
-  // Deploys the built app (dist) as a Cloudflare Worker with static assets.
-  // Unknown paths fall back to index.html so client side routing works.
+  // Serves the built app (dist) and a small sync API (worker/) from one Worker.
+  // Requests to /api/* always run the Worker. Everything else is a static file,
+  // and unknown paths fall back to index.html so client side routing works.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sanctuary",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-07",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sanctuary-db",
+      "database_id": "c4b295d4-97e1-493e-8c33-ceb3dc89c82e",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Public identifier of the Firebase project. Sign in tokens must be issued for it.
+  "vars": { "FIREBASE_PROJECT_ID": "sanctuary-cd469" }
 }

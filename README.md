@@ -17,12 +17,12 @@ This repository contains **Milestone 1: Foundation**. It is a polished, working 
 | Account settings (display name, change password, sign out) | Done |
 | Route guards, friendly error messages, "not configured" screen | Done |
 | PWA (manifest, icons, service worker for the app shell) | Done |
-| Database abstraction layer (no provider connected yet) | Done |
-| Cloud database (Cloudflare D1) | Milestone 3 |
+| Database abstraction layer | Done |
+| Cloud database (Cloudflare D1) behind a Worker that verifies Firebase sign in tokens | Done (Milestone 3) |
 | Dashboard | Layout done, with honest empty states until its modules exist |
 | Notes: rich editor, folders, tags, favourites, pins, search, Trash, automatic saving, backup export | Done (Milestone 2) |
 | Tasks, Journal, Library, Vault | Placeholders marked "Coming in Milestone N" |
-| IndexedDB, offline writes, sync, conflict resolution | Milestone 3 |
+| Offline first writes, upload queue, sync between devices, conflict handling that keeps both versions | Done (Milestone 3) |
 | Vault encryption | Milestone 5 |
 
 Nothing marked as a placeholder pretends to work. See the [roadmap](#roadmap).
@@ -74,7 +74,18 @@ Copy `.env.example` to `.env` for local work. On Cloudflare Pages, add the same 
 5. **Point email links at Sanctuary's own page.** Go to **Authentication, Templates**. For both **Email address verification** and **Password reset**, click the pencil, choose **Customize action URL** and enter `https://<your-domain>/auth/action`. Without this, the links in emails open Firebase's generic hosted page instead of Sanctuary's. Firebase allows one action URL per project, so use a separate Firebase project for local development if you want to test the flow end to end.
 6. Optional: customise the wording and sender name of the email templates in the same place.
 
-### 2. Deploy to Cloudflare
+### 2. Cloud database (D1) and sync API
+
+Sync needs one D1 database and the Worker in `worker/`, both already described in `wrangler.jsonc`.
+
+1. Create the database once: `npx wrangler d1 create sanctuary-db`, then put the returned id in `wrangler.jsonc` under `d1_databases`.
+2. Apply the schema: `npx wrangler d1 migrations apply sanctuary-db --remote`. Do this before deploying a Worker that needs a new table.
+3. Set `FIREBASE_PROJECT_ID` in `wrangler.jsonc` to your Firebase project id. Tokens issued for any other project are rejected.
+4. Deploy as below. Requests to `/api/*` always run the Worker, everything else is served as static files.
+
+Checks run locally with `npm test` (Worker logic runs against real SQL) and `npm run typecheck`.
+
+### 3. Deploy to Cloudflare
 
 **Workers (what this repository is configured for).** `wrangler.jsonc` deploys the built `dist` folder as a Worker named `sanctuary` with single page app routing. In **Workers & Pages, sanctuary, Settings, Builds**, connect the GitHub repository and use:
 
@@ -115,9 +126,11 @@ src/
   modules/        Feature areas: home, notes, tasks, journal, vault, library, settings, auth
   services/
     auth/         Firebase Authentication behind a provider neutral interface
-    db/           Database interface (Cloudflare D1 adapter arrives in Milestone 3)
-    local/        IndexedDB (Milestone 3)
-    sync/         Sync engine (Milestone 3)
+    db/           Database interface
+    local/        IndexedDB: per account database, versioned migrations, upload queue (outbox)
+    sync/         Sync engine (push, then pull) and the wire format shared with the Worker
+  worker/         Cloudflare Worker: /api/sync/*, Firebase token verification, D1 queries
+  migrations/     D1 schema (apply with Wrangler)
     crypto/       Vault encryption (Milestone 5)
     files/        File handling (Milestone 6)
 ```
@@ -125,14 +138,18 @@ src/
 Rules the code follows:
 
 * **Authentication and database are independent.** Only `services/auth` imports Firebase. Only `services/db` will talk to a cloud database. Modules use `authService` and `db`, so either provider can be replaced by writing one adapter.
-* **The cloud API will never trust the frontend for identity.** When D1 arrives, a Worker will verify each Firebase ID token and only ever return that user's rows.
-* **Account isolation for local data** is decided up front: one IndexedDB database per Firebase UID. Signing out keeps the data on the device, because until sync arrives (Milestone 3) it is the only copy. Another account on the same browser cannot see it. A deliberate "remove data from this device" option comes with sync.
+* **The cloud API never trusts the frontend for identity.** The Worker verifies every Firebase ID token (RS256 signature against Google's published keys, issuer, audience, expiry) and takes the owner only from the verified token. Every query is scoped to that owner, and an upload can never take over another account's note id.
+* **Sync is local first.** Every write goes to IndexedDB and to an upload queue in one transaction. The network is never in the way of writing. If the API is unreachable the app says so and keeps working.
+* **Conflicts never lose text.** If two devices edit the same note, the cloud keeps one version and the other device's text is kept as a separate "Conflicted copy" note. Organising changes (favourite, pin, tags, folder, Trash) merge field by field, so they never cause a conflict.
+* **Deleting for good is synced** as an emptied tombstone, so a deleted note cannot come back from another device.
+* **Account isolation for local data** is decided up front: one IndexedDB database per Firebase UID. Signing out keeps the data on the device. Another account on the same browser cannot see it. Settings has a deliberate "Remove data from this device" option, available only once every change has reached the account.
 * **Theme and accent** are display preferences stored in `localStorage`. No user content is ever stored there.
 
 ## Security notes and limitations
 
 Sanctuary is designed so that security does not depend on obscurity, but browser based security has real limits you should know about.
 
+* **Notes are encrypted in transit (HTTPS) and at rest (Cloudflare D1), but they are not end to end encrypted.** The service can technically read note text. End to end encryption arrives with the private Vault in Milestone 5, and only vault items will use it.
 * **The vault is not built yet.** Milestone 5 adds AES-256-GCM encryption with a key derived from a vault passphrase, a recovery key and optional biometric unlock. Until then, do not store anything sensitive in the app.
 * **Losing both your vault passphrase and your recovery key will permanently lock you out of encrypted data.** That is by design. Nobody, including the service operator, can recover it.
 * **Browser encryption cannot defend against a compromised device or browser**, malicious extensions, or cross site scripting that runs inside the app. This is why the app avoids unsafe HTML, validates input, and will ship with a Content Security Policy once the editor exists.
@@ -144,8 +161,8 @@ Sanctuary is designed so that security does not depend on obscurity, but browser
 ## Roadmap
 
 1. **Foundation** (done)
-2. **Notes** (this release): editor, folders, tags, search, favourites, automatic saving
-3. **Offline engine:** IndexedDB, local first writes, sync queue, conflict detection and resolution, backup and export
+2. **Notes** (done): editor, folders, tags, search, favourites, automatic saving
+3. **Offline engine** (this release): IndexedDB, local first writes, sync queue, conflict detection that keeps both versions, backup and export
 4. **Productivity:** tasks, reminders, daily notes, journal, calendar
 5. **Private vault:** independent passphrase, encryption, recovery, biometric unlock
 6. **Library and expansion:** files, attachments, previews, voice notes

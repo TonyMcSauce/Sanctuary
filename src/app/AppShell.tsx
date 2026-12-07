@@ -15,7 +15,8 @@ import {
   TasksIcon,
 } from '@/ui/icons'
 import { authService } from '@/services/auth'
-import { NotesProvider, useNotesStore } from '@/modules/notes/NotesProvider'
+import { NotesProvider, useNotesStore, useSync } from '@/modules/notes/NotesProvider'
+import { syncLabel } from '@/services/sync/label'
 import { useAuth } from './AuthProvider'
 import { BOTTOM_NAV, NAV_ITEMS, SETTINGS_ITEM, type NavItem } from './nav'
 import { useOnline } from './useOnline'
@@ -295,11 +296,13 @@ function CreateFab() {
 }
 
 export function SyncBadge({ className }: { className?: string }) {
-  const online = useOnline()
+  const sync = useSync()
+  const { label, tone } = syncLabel(sync)
+  const off = sync.status === 'offline' || sync.status === 'unavailable'
   return (
-    <Pill tone={online ? 'ok' : 'warn'} className={className}>
-      {online ? <CloudIcon size={13} /> : <CloudOffIcon size={13} />}
-      {online ? 'Online' : 'Offline'}
+    <Pill tone={tone} className={className}>
+      {off ? <CloudOffIcon size={13} /> : <CloudIcon size={13} />}
+      {label}
     </Pill>
   )
 }

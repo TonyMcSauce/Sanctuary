@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { exportBackup } from '@/modules/notes/backup'
-import { useNotes } from '@/modules/notes/NotesProvider'
-import { requestPersistentStorage, storageStatus, type StorageStatus } from '@/services/local'
+import { useAuth } from '@/app/AuthProvider'
+import { useNotes, useSync } from '@/modules/notes/NotesProvider'
+import { syncLabel } from '@/services/sync/label'
+import { closeAllDatabases, databaseName, deleteDatabase, requestPersistentStorage, storageStatus, type StorageStatus } from '@/services/local'
 import { Button, Card, CardHeader, Pill } from '@/ui'
 import { CloudIcon } from '@/ui/icons'
 
@@ -9,6 +11,11 @@ const mb = (n: number | null) => (n === null ? 'unknown' : n < 1024 * 1024 ? 'un
 
 export function DataCard() {
   const { store, notes } = useNotes()
+  const sync = useSync()
+  const { user } = useAuth()
+  const info = syncLabel(sync)
+  const [removing, setRemoving] = useState(false)
+  const safeToRemove = sync.pending === 0 && !!sync.lastSyncAt && sync.status === 'idle'
   const [status, setStatus] = useState<StorageStatus | null>(null)
   const [message, setMessage] = useState('')
 
@@ -25,13 +32,31 @@ export function DataCard() {
     setMessage(outcome === 'cancelled' ? '' : outcome === 'shared' ? 'Backup shared.' : 'Backup downloaded to this device.')
   }
 
+  const removeLocal = async () => {
+    if (!user || !safeToRemove) return
+    if (!window.confirm('Remove all notes from this device? They stay safe in your account and will download again when you sign in. This cannot be undone on this device.')) return
+    setRemoving(true)
+    try {
+      sync.engine.stop()
+      store.dispose()
+      await closeAllDatabases()
+      await deleteDatabase(databaseName(user.uid))
+      window.location.assign('/')
+    } catch (e) {
+      setRemoving(false)
+      setMessage(e instanceof Error ? e.message : 'We could not remove the data. Please try again.')
+    }
+  }
+
   return (
     <Card>
       <CardHeader icon={<CloudIcon size={18} />} title="Your data" />
       <p className="text-[0.92rem] text-ink-2">
-        Your notes are stored on this device, so they open instantly and work offline. Cloud sync arrives in Milestone 3. Until then, this device holds the only copy, so a backup is a good habit.
+        Your notes are stored on this device first, so they open instantly and work offline, then sync to your account so your other devices stay up to date. Notes are encrypted in transit and at rest in the cloud. End to end encryption arrives with the private Vault.
       </p>
       <dl className="mt-4 divide-y divide-line text-[0.9rem]">
+        <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Sync</dt><dd><Pill tone={info.tone}>{info.label}</Pill></dd></div>
+        <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Last synced</dt><dd className="font-medium">{sync.lastSyncAt ? new Date(sync.lastSyncAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not yet'}</dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Notes on this device</dt><dd className="font-medium">{notes.filter((n) => !n.deleted_at).length}</dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Space used</dt><dd className="font-medium">{mb(status?.usedBytes ?? null)}</dd></div>
         <div className="flex items-center justify-between py-3">
@@ -45,8 +70,16 @@ export function DataCard() {
         </p>
       )}
       <div className="mt-5 flex flex-wrap gap-3">
+        <Button variant="glass" loading={sync.status === 'syncing'} onClick={() => void sync.engine.syncNow()}>Sync now</Button>
         <Button onClick={backup}>Export a backup</Button>
         {status?.supported && !status.persisted && <Button variant="glass" onClick={protect}>Protect on this device</Button>}
+      </div>
+      <div className="mt-6 border-t border-line pt-5">
+        <p className="text-[0.88rem] font-medium">Remove data from this device</p>
+        <p className="mt-1 text-[0.84rem] text-ink-2">
+          {safeToRemove ? 'Everything here is safely in your account. You can clear this device, for example before handing it on.' : sync.pending > 0 ? `Not available yet: ${sync.pending} ${sync.pending === 1 ? 'change has' : 'changes have'} not reached your account. Connect and sync first so nothing is lost.` : 'Available once this device has synced with your account.'}
+        </p>
+        <Button className="mt-3" variant="danger" disabled={!safeToRemove} loading={removing} onClick={removeLocal}>Remove data from this device</Button>
       </div>
       {message && <p role="status" className="mt-3 text-[0.88rem] text-ok">{message}</p>}
     </Card>

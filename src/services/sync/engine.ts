@@ -88,6 +88,7 @@ export class SyncEngine {
   private online = () => (this.o.isOnline ? this.o.isOnline() : typeof navigator === 'undefined' || navigator.onLine)
 
   start() {
+    this.stopped = false
     const trigger = () => this.schedule(500)
     const onVisible = () => document.visibilityState === 'visible' && trigger()
     window.addEventListener('online', trigger)

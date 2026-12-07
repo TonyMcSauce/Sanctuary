@@ -55,6 +55,7 @@ export class NotesStore {
   }
 
   async init() {
+    this.disposed = false
     try {
       this.db = await openUserDatabase(this.uid, undefined, this.instance)
       if (this.disposed) return
