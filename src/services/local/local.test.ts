@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { IDBFactory } from 'fake-indexeddb'
 import { closeAllDatabases, databaseName, openUserDatabase } from './db'
 import { getAllRecords, getRecord, modifyRecord, putRecord } from './repo'
+import { getOutbox } from './sync'
 
 afterEach(async () => {
   await closeAllDatabases()
@@ -19,13 +20,24 @@ describe('local database', () => {
     expect(await getAllRecords(a, 'notes')).toHaveLength(1)
   })
 
-  it('keeps existing notes when the schema is upgraded', async () => {
+  it('keeps existing notes when upgrading v1 to v2, and queues them for upload', async () => {
     const v1 = await openUserDatabase('uid', 1)
-    await putRecord(v1, 'notes', { id: 'keep-me', title: 'Precious' })
+    await putRecord(v1, 'notes', { id: 'keep-me', title: 'Precious' }, { track: false })
+    await putRecord(v1, 'folders', { id: 'f1', name: 'Old folder' }, { track: false })
     await closeAllDatabases()
-    // Simulates a future release that bumps the version: stores must survive.
     const v2 = await openUserDatabase('uid', 2)
-    expect(await getRecord(v2, 'notes', 'keep-me')).toMatchObject({ title: 'Precious' })
+    expect(await getRecord(v2, 'notes', 'keep-me')).toMatchObject({ title: 'Precious', purged_at: null, synced_rev: 0 })
+    expect((await getOutbox(v2)).map((e) => e.key).sort()).toEqual(['folders:f1', 'notes:keep-me'])
+  })
+
+  it('records a write and its outbox entry together, coalescing repeats', async () => {
+    const db = await openUserDatabase('uid')
+    await putRecord(db, 'notes', { id: 'n', v: 1 })
+    await modifyRecord<{ id: string; v: number }>(db, 'notes', 'n', (c) => ({ id: 'n', v: (c?.v ?? 0) + 1 }))
+    await modifyRecord<{ id: string; v: number }>(db, 'notes', 'n', (c) => ({ id: 'n', v: (c?.v ?? 0) + 1 }))
+    const outbox = await getOutbox(db)
+    expect(outbox).toHaveLength(1)
+    expect(outbox[0].key).toBe('notes:n')
   })
 })
 

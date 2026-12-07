@@ -1,4 +1,4 @@
-export const DB_VERSION = 1
+export const DB_VERSION = 2
 
 export type StoreName = 'notes' | 'folders'
 
@@ -19,6 +19,27 @@ const MIGRATIONS: Record<number, Migration> = {
     const folders = db.createObjectStore('folders', { keyPath: 'id' })
     folders.createIndex('parent_id', 'parent_id')
   },
+}
+
+MIGRATIONS[2] = (db, tx) => {
+  // Sync support. Existing records are marked unsynced and queued so notes written
+  // before sync existed are uploaded the first time a connection is available.
+  db.createObjectStore('outbox', { keyPath: 'key' })
+  db.createObjectStore('sync_meta', { keyPath: 'key' })
+  const outbox = tx.objectStore('outbox')
+  let n = Date.now() * 1000
+  for (const store of ['notes', 'folders'] as const) {
+    const objectStore = tx.objectStore(store)
+    const request = objectStore.openCursor()
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (!cursor) return
+      const record = cursor.value as { id: string; purged_at?: unknown; synced_rev?: unknown }
+      cursor.update({ ...record, purged_at: record.purged_at ?? null, synced_rev: record.synced_rev ?? 0 })
+      outbox.put({ key: `${store}:${record.id}`, store, id: record.id, n: n++ })
+      cursor.continue()
+    }
+  }
 }
 
 export function runMigrations(db: IDBDatabase, tx: IDBTransaction, oldVersion: number, newVersion: number) {

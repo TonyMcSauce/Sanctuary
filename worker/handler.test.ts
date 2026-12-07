@@ -1,0 +1,137 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createVerifier } from './auth'
+import { handleApi } from './handler'
+import { createKeys, createTestDb, note, PROJECT } from './test-utils'
+import type { PullResponse, PushResponse } from '../src/services/sync/protocol'
+
+let db: D1Database
+let keys: Awaited<ReturnType<typeof createKeys>>
+let verify: ReturnType<typeof createVerifier>
+
+beforeEach(async () => {
+  db = createTestDb()
+  keys = await createKeys()
+  verify = createVerifier(PROJECT, async () => keys.publicKey)
+})
+
+const call = (path: string, token: string | null, body?: unknown) =>
+  handleApi(
+    new Request(`https://x.test${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+    db,
+    verify,
+  )
+const push = async (token: string, notes: { record: ReturnType<typeof note>; base_rev: number }[] = [], folders: unknown[] = []) =>
+  (await (await call('/api/sync/push', token, { notes, folders })).json()) as PushResponse
+const pull = async (token: string, since = 0, limit = 100) => (await (await call(`/api/sync/pull?since=${since}&limit=${limit}`, token)).json()) as PullResponse
+
+describe('authentication', () => {
+  it('rejects missing, garbage, expired, wrong audience and wrong issuer tokens', async () => {
+    expect((await call('/api/sync/pull', null)).status).toBe(401)
+    expect((await call('/api/sync/pull', 'garbage')).status).toBe(401)
+    expect((await call('/api/sync/pull', await keys.sign({ exp: Math.floor(Date.now() / 1000) - 60 }))).status).toBe(401)
+    expect((await call('/api/sync/pull', await keys.sign({ aud: 'another-project' }))).status).toBe(401)
+    expect((await call('/api/sync/pull', await keys.sign({ iss: 'https://evil.example' }))).status).toBe(401)
+  })
+  it('rejects a token signed with a different key', async () => {
+    const other = await createKeys()
+    expect((await call('/api/sync/pull', await other.sign())).status).toBe(401)
+  })
+  it('accepts a valid token and reports health without one', async () => {
+    expect((await call('/api/sync/pull', await keys.sign())).status).toBe(200)
+    expect((await call('/api/health', null)).status).toBe(200)
+  })
+  it('never serves HTML for unknown API paths', async () => {
+    const res = await call('/api/nope', await keys.sign())
+    expect(res.status).toBe(404)
+    expect(res.headers.get('content-type')).toContain('application/json')
+  })
+})
+
+describe('owner isolation', () => {
+  it('keeps each account to its own notes and refuses to take over someone else\'s id', async () => {
+    const a = await keys.sign({ sub: 'user-a' })
+    const b = await keys.sign({ sub: 'user-b' })
+    await push(a, [{ record: note({ id: 'shared-id', title: 'A secret' }), base_rev: 0 }])
+    expect((await pull(b)).notes).toEqual([])
+    const attempt = await push(b, [{ record: note({ id: 'shared-id', title: 'B overwrites', content_rev: 9 }), base_rev: 0 }])
+    expect(attempt.notes[0]).toMatchObject({ status: 'rejected', reason: 'forbidden' })
+    expect((await pull(a)).notes[0].title).toBe('A secret')
+  })
+  it('ignores an owner id smuggled into the body', async () => {
+    const a = await keys.sign({ sub: 'user-a' })
+    const res = await call('/api/sync/push', a, { notes: [{ record: { ...note({ id: 'n1' }), owner_id: 'user-b' }, base_rev: 0 }], folders: [] })
+    expect(res.status).toBe(200)
+    expect((await pull(await keys.sign({ sub: 'user-b' }))).notes).toEqual([])
+    expect((await pull(a)).notes).toHaveLength(1)
+  })
+})
+
+describe('sync rules', () => {
+  it('stores a new note and returns it from pull with a rising seq', async () => {
+    const t = await keys.sign()
+    await push(t, [{ record: note({ id: 'n1' }), base_rev: 0 }, { record: note({ id: 'n2' }), base_rev: 0 }])
+    const got = await pull(t)
+    expect(got.notes.map((n) => n.id)).toEqual(['n1', 'n2'])
+    expect(got.notes[0].seq).toBeLessThan(got.notes[1].seq)
+    expect((await pull(t, got.cursor)).notes).toEqual([])
+  })
+
+  it('paginates pulls across notes and folders', async () => {
+    const t = await keys.sign()
+    const folder = { id: 'f1', version: 1, created_at: 'x', updated_at: 'x', deleted_at: null, name: 'F', parent_id: null }
+    await push(t, [{ record: note({ id: 'n1' }), base_rev: 0 }, { record: note({ id: 'n2' }), base_rev: 0 }], [{ record: folder }])
+    const first = await pull(t, 0, 2)
+    expect(first.more).toBe(true)
+    const second = await pull(t, first.cursor, 2)
+    expect(second.more).toBe(false)
+    expect(first.notes.length + first.folders.length + second.notes.length + second.folders.length).toBe(3)
+  })
+
+  it('accepts a content edit built on the latest revision', async () => {
+    const t = await keys.sign()
+    await push(t, [{ record: note({ id: 'n', content_rev: 1 }), base_rev: 0 }])
+    const res = await push(t, [{ record: note({ id: 'n', content_rev: 3, title: 'Edited twice' }), base_rev: 1 }])
+    expect(res.notes[0].status).toBe('ok')
+    expect(res.notes[0].record).toMatchObject({ title: 'Edited twice', content_rev: 3 })
+  })
+
+  it('flags a content conflict, keeps the cloud text, and still applies metadata', async () => {
+    const t = await keys.sign()
+    await push(t, [{ record: note({ id: 'n', content_rev: 1, title: 'Base' }), base_rev: 0 }])
+    await push(t, [{ record: note({ id: 'n', content_rev: 2, title: 'Device one' }), base_rev: 1 }])
+    const res = await push(t, [{ record: note({ id: 'n', content_rev: 2, title: 'Device two', favourite: true }), base_rev: 1 }])
+    expect(res.notes[0].status).toBe('conflict')
+    expect(res.notes[0].record).toMatchObject({ title: 'Device one', favourite: true, content_rev: 2 })
+  })
+
+  it('does not call a metadata-only change a conflict, even if the text moved on elsewhere', async () => {
+    const t = await keys.sign()
+    await push(t, [{ record: note({ id: 'n', content_rev: 1, title: 'Base' }), base_rev: 0 }])
+    await push(t, [{ record: note({ id: 'n', content_rev: 2, title: 'Edited elsewhere' }), base_rev: 1 }])
+    const res = await push(t, [{ record: note({ id: 'n', content_rev: 1, title: 'Base', pinned: true }), base_rev: 1 }])
+    expect(res.notes[0].status).toBe('ok')
+    expect(res.notes[0].record).toMatchObject({ title: 'Edited elsewhere', pinned: true })
+  })
+
+  it('keeps a deleted note deleted and shows the deletion to other devices', async () => {
+    const t = await keys.sign()
+    await push(t, [{ record: note({ id: 'n' }), base_rev: 0 }])
+    await push(t, [{ record: note({ id: 'n', content_rev: 2, title: '', content: null, plain_text: '', purged_at: '2026-02-01T00:00:00.000Z', deleted_at: '2026-02-01T00:00:00.000Z' }), base_rev: 1 }])
+    const res = await push(t, [{ record: note({ id: 'n', content_rev: 5, title: 'Zombie' }), base_rev: 1 }])
+    expect(res.notes[0].status).toBe('conflict')
+    expect(res.notes[0].record?.purged_at).not.toBeNull()
+    expect((await pull(t)).notes[0].purged_at).not.toBeNull()
+  })
+
+  it('rejects malformed and oversized records without storing them', async () => {
+    const t = await keys.sign()
+    const huge = note({ id: 'big', content: { type: 'doc', content: [{ type: 'text', text: 'x'.repeat(950_000) }] } })
+    const res = await push(t, [{ record: huge, base_rev: 0 }, { record: { ...note({ id: 'bad id!' }) }, base_rev: 0 }, { record: note({ id: 'ok' }), base_rev: 0 }])
+    expect(res.notes.map((r) => r.status)).toEqual(['rejected', 'rejected', 'ok'])
+    expect((await pull(t)).notes.map((n) => n.id)).toEqual(['ok'])
+  })
+})

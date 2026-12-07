@@ -1,0 +1,81 @@
+import { MAX_PUSH_ITEMS, type PushResponse } from '../src/services/sync/protocol'
+import type { VerifyToken } from './auth'
+import { pull, pushFolder, pushNote } from './db'
+import { isInt, isObject, parseFolder, parseNote } from './validate'
+
+export interface Env {
+  DB: D1Database
+  ASSETS: Fetcher
+  FIREBASE_PROJECT_ID: string
+}
+
+const MAX_BODY = 6_000_000
+
+const json = (data: unknown, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+  })
+const fail = (status: number, error: string) => json({ error }, status)
+
+/** All API routing. `verify` is injected so tests can use their own signing keys. */
+export async function handleApi(request: Request, db: D1Database, verify: VerifyToken): Promise<Response> {
+  const url = new URL(request.url)
+  const route = url.pathname.replace(/\/+$/, '')
+
+  if (route === '/api/health') return request.method === 'GET' ? json({ ok: true }) : fail(405, 'method_not_allowed')
+  if (route !== '/api/sync/push' && route !== '/api/sync/pull') return fail(404, 'not_found')
+
+  const header = request.headers.get('authorization') ?? ''
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
+  if (!token) return fail(401, 'missing_token')
+  let uid: string
+  try {
+    uid = await verify(token)
+  } catch {
+    return fail(401, 'invalid_token')
+  }
+
+  if (route === '/api/sync/pull') {
+    if (request.method !== 'GET') return fail(405, 'method_not_allowed')
+    const since = Number(url.searchParams.get('since') ?? '0')
+    const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? '100'), 1), 200)
+    if (!isInt(since) || !Number.isInteger(limit)) return fail(400, 'bad_request')
+    return json(await pull(db, uid, since, limit))
+  }
+
+  if (request.method !== 'POST') return fail(405, 'method_not_allowed')
+  const declared = Number(request.headers.get('content-length') ?? '0')
+  if (declared > MAX_BODY) return fail(413, 'too_large')
+  const text = await request.text()
+  if (text.length > MAX_BODY) return fail(413, 'too_large')
+  let body: unknown
+  try {
+    body = JSON.parse(text)
+  } catch {
+    return fail(400, 'bad_json')
+  }
+  if (!isObject(body) || !Array.isArray(body.notes) || !Array.isArray(body.folders)) return fail(400, 'bad_request')
+  if (body.notes.length > MAX_PUSH_ITEMS || body.folders.length > MAX_PUSH_ITEMS) return fail(413, 'too_many_items')
+
+  const result: PushResponse = { notes: [], folders: [] }
+  // Folders first, so a note's folder exists by the time the note arrives.
+  for (const item of body.folders) {
+    const record = parseFolder(isObject(item) ? item.record : null)
+    if (!record) {
+      result.folders.push({ id: isObject(item) && isObject(item.record) ? String(item.record.id ?? '') : '', status: 'rejected', reason: 'invalid' })
+      continue
+    }
+    result.folders.push(await pushFolder(db, uid, record))
+  }
+  for (const item of body.notes) {
+    const record = parseNote(isObject(item) ? item.record : null)
+    const baseRev = isObject(item) ? item.base_rev : null
+    if (!record || !isInt(baseRev)) {
+      result.notes.push({ id: isObject(item) && isObject(item.record) ? String(item.record.id ?? '') : '', status: 'rejected', reason: 'invalid' })
+      continue
+    }
+    result.notes.push(await pushNote(db, uid, record, baseRev))
+  }
+  return json(result)
+}

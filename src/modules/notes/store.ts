@@ -1,4 +1,4 @@
-import { closeAllDatabases, deleteRecord, deleteRecordIf, getAllRecords, modifyRecord, openUserDatabase, putRecord } from '@/services/local'
+import { closeAllDatabases, deleteRecordIf, getAllRecords, modifyRecord, openUserDatabase, putRecord } from '@/services/local'
 import { canMoveFolder, extractPlainText, isBlank, normaliseTag } from './model'
 import type { DocJSON, Folder, Note } from './types'
 
@@ -38,6 +38,8 @@ export class NotesStore {
   /** Last seen content revision per note, to tell when another tab edited the text. */
   private known = new Map<string, number>()
   private disposed = false
+  /** Called after every local write so the sync engine can schedule an upload. */
+  onLocalWrite: (() => void) | null = null
 
   constructor(readonly uid: string) {}
 
@@ -72,11 +74,19 @@ export class NotesStore {
     this.listeners.clear()
   }
 
+  /** Re-read everything from disk. The sync engine calls this after it changes records. */
+  refresh = () => this.reload(true)
+
+  get database() {
+    return this.db
+  }
+
   private async reload(fromOtherTab: boolean) {
     if (!this.db) return
-    const [notes, folders] = await Promise.all([getAllRecords<Note>(this.db, 'notes'), getAllRecords<Folder>(this.db, 'folders')])
+    const [allNotes, folders] = await Promise.all([getAllRecords<Note>(this.db, 'notes'), getAllRecords<Folder>(this.db, 'folders')])
+    const notes = allNotes.filter((n) => !n.purged_at)
     const remoteRev = { ...this.snapshot.remoteRev }
-    for (const n of notes) {
+    for (const n of allNotes) {
       const knownRev = this.known.get(n.id)
       if (fromOtherTab && knownRev !== undefined && knownRev !== n.content_rev) remoteRev[n.id] = (remoteRev[n.id] ?? 0) + 1
       this.known.set(n.id, n.content_rev)
@@ -97,6 +107,7 @@ export class NotesStore {
 
   private afterWrite() {
     this.channel?.postMessage('changed')
+    this.onLocalWrite?.()
   }
 
   private upsertLocal<T extends { id: string }>(list: T[], record: T): T[] {
@@ -120,7 +131,7 @@ export class NotesStore {
       const stamp = now()
       const note: Note = {
         id: newId(), owner_id: this.uid, version: 1, created_at: stamp, updated_at: stamp, deleted_at: null,
-        title: '', content: null, plain_text: '', folder_id: null, tags: [], favourite: false, pinned: false, content_rev: 1, ...init,
+        title: '', content: null, plain_text: '', folder_id: null, tags: [], favourite: false, pinned: false, content_rev: 1, purged_at: null, synced_rev: 0, ...init,
       }
       await putRecord(this.requireDb(), 'notes', note)
       this.applyNote(note)
@@ -143,7 +154,7 @@ export class NotesStore {
         if (current.content_rev !== baseRev) {
           const stamp = now()
           conflictCopy = {
-            ...current, id: newId(), version: 1, content_rev: 1, created_at: stamp, updated_at: stamp, deleted_at: null, pinned: false,
+            ...current, id: newId(), version: 1, content_rev: 1, purged_at: null, synced_rev: 0, created_at: stamp, updated_at: stamp, deleted_at: null, pinned: false,
             title: `${patch.title.trim() || 'Untitled'} (Conflicted copy)`,
             content: patch.content, plain_text: extractPlainText(patch.content),
           }
@@ -191,14 +202,37 @@ export class NotesStore {
   }
   removeTag = (id: string, tag: string) => this.updateNote(id, (n) => ({ ...n, tags: n.tags.filter((t) => t !== tag) }))
 
-  /** Permanent. Sync (Milestone 3) will turn this into a tombstone. */
+  /**
+   * Delete for good. A note the cloud has never seen is simply removed. Otherwise it
+   * becomes an emptied tombstone, so the deletion reaches your other devices.
+   */
   deleteForever(id: string) {
     return this.enqueue(async () => {
-      await deleteRecord(this.requireDb(), 'notes', id)
-      this.known.delete(id)
-      this.set({ notes: this.snapshot.notes.filter((n) => n.id !== id) })
+      await this.purge(id, () => true)
       this.afterWrite()
     })
+  }
+
+  private async purge(id: string, only: (n: Note) => boolean) {
+    const db = this.requireDb()
+    const removed = await deleteRecordIf<Note>(db, 'notes', id, (n) => only(n) && n.synced_rev === 0)
+    if (removed) {
+      this.known.delete(id)
+      this.set({ notes: this.snapshot.notes.filter((n) => n.id !== id) })
+      return true
+    }
+    const stamp = now()
+    const written = await modifyRecord<Note>(db, 'notes', id, (n) =>
+      n && only(n)
+        ? { ...n, title: '', content: null, plain_text: '', tags: [], favourite: false, pinned: false, purged_at: stamp, deleted_at: n.deleted_at ?? stamp, version: n.version + 1, content_rev: n.content_rev + 1, updated_at: stamp }
+        : null,
+    )
+    if (written) {
+      this.known.set(id, written.content_rev)
+      this.set({ notes: this.snapshot.notes.filter((n) => n.id !== id) })
+      return true
+    }
+    return false
   }
 
   emptyTrash() {
@@ -209,12 +243,8 @@ export class NotesStore {
   /** Remove a note that was created but never typed into. Safe against races: checked inside the transaction. */
   discardIfBlank(id: string) {
     return this.enqueue(async () => {
-      const removed = await deleteRecordIf<Note>(this.requireDb(), 'notes', id, (n) => isBlank(n) && n.tags.length === 0)
-      if (removed) {
-        this.known.delete(id)
-        this.set({ notes: this.snapshot.notes.filter((n) => n.id !== id) })
-        this.afterWrite()
-      }
+      const removed = await this.purge(id, (n) => isBlank(n) && n.tags.length === 0)
+      if (removed) this.afterWrite()
       return removed
     })
   }
@@ -274,7 +304,7 @@ export class NotesStore {
   // ----- export -----
 
   exportData() {
-    return { app: 'sanctuary', exported_at: now(), owner_id: this.uid, notes: this.snapshot.notes, folders: this.snapshot.folders }
+    return { app: 'sanctuary', exported_at: now(), owner_id: this.uid, notes: this.snapshot.notes.filter((n) => !n.purged_at), folders: this.snapshot.folders.filter((f) => !f.deleted_at) }
   }
 }
 

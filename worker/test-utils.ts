@@ -1,0 +1,55 @@
+import { DatabaseSync } from 'node:sqlite'
+import { readFileSync } from 'node:fs'
+import { generateKeyPair, SignJWT } from 'jose'
+import type { NoteWire } from '../src/services/sync/protocol'
+
+type Param = string | number | null
+
+/** A minimal D1 look-alike backed by node:sqlite, so the real SQL runs in tests. */
+export function createTestDb(): D1Database {
+  const sqlite = new DatabaseSync(':memory:')
+  sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'))
+  const statement = (sql: string, params: Param[] = []) => ({
+    bind: (...next: Param[]) => statement(sql, next),
+    first: async () => (sqlite.prepare(sql).get(...params) as unknown) ?? null,
+    all: async () => ({ results: sqlite.prepare(sql).all(...params) as unknown[] }),
+    run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...params).changes) } }),
+  })
+  return {
+    prepare: (sql: string) => statement(sql),
+    batch: async (statements: ReturnType<typeof statement>[]) => {
+      sqlite.exec('BEGIN')
+      try {
+        const out = []
+        for (const s of statements) out.push(await s.run())
+        sqlite.exec('COMMIT')
+        return out
+      } catch (error) {
+        sqlite.exec('ROLLBACK')
+        throw error
+      }
+    },
+  } as unknown as D1Database
+}
+
+export const PROJECT = 'sanctuary-test'
+
+export async function createKeys() {
+  const { publicKey, privateKey } = await generateKeyPair('RS256')
+  const sign = (claims: { sub?: string; aud?: string; iss?: string; exp?: string | number; alg?: string } = {}) =>
+    new SignJWT({})
+      .setProtectedHeader({ alg: 'RS256' })
+      .setSubject(claims.sub ?? 'user-a')
+      .setAudience(claims.aud ?? PROJECT)
+      .setIssuer(claims.iss ?? `https://securetoken.google.com/${PROJECT}`)
+      .setIssuedAt()
+      .setExpirationTime(claims.exp ?? '1h')
+      .sign(privateKey)
+  return { publicKey, sign }
+}
+
+export const note = (over: Partial<NoteWire> & { id: string }): NoteWire => ({
+  version: 1, content_rev: 1, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z',
+  deleted_at: null, purged_at: null, title: 'T', content: { type: 'doc', content: [] }, plain_text: 'body',
+  folder_id: null, tags: [], favourite: false, pinned: false, ...over,
+})
