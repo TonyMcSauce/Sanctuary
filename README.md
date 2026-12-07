@@ -118,7 +118,19 @@ What the migration gives you:
 
 **Tested.** The migration and policies were run against a real Postgres engine with two simulated accounts. Verified: each account sees only its own rows, anonymous access is denied, cross-account inserts, updates, deletes and foreign key links are blocked, ownership cannot be reassigned, versions increment on update, and the optional issuer policy rejects tokens from other Firebase projects.
 
-### 4. Deploy to Cloudflare Pages
+### 4. Deploy to Cloudflare
+
+**Workers (what this repository is configured for).** `wrangler.jsonc` deploys the built `dist` folder as a Worker named `sanctuary` with single page app routing. In **Workers & Pages, sanctuary, Settings, Builds**, connect the GitHub repository and use:
+
+| Setting | Value |
+| --- | --- |
+| Build command | `npm run build` |
+| Deploy command | `npx wrangler deploy` |
+| Build variables | the `VITE_` values from the table above |
+
+Then enable the `workers.dev` route under **Settings, Domains & Routes**, and add that hostname to Firebase **Authorized domains**.
+
+**Pages (alternative).**
 
 1. Push this repository to GitHub.
 2. In Cloudflare, go to **Workers & Pages, Create, Pages, Connect to Git** and select the repository.

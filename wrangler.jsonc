@@ -1,0 +1,11 @@
+{
+  // Deploys the built app (dist) as a Cloudflare Worker with static assets.
+  // Unknown paths fall back to index.html so client side routing works.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sanctuary",
+  "compatibility_date": "2026-12-07",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
