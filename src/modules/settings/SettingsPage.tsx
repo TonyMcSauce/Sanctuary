@@ -23,7 +23,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 export function SettingsPage() {
   const { user, setUser } = useAuth()
-  const { mode, setMode, accentId, setAccent } = useTheme()
+  const { mode, setMode, accentId, setAccent, resolved } = useTheme()
   const [signingOut, setSigningOut] = useState(false)
   const [name, setName] = useState(user?.displayName ?? '')
   const [accountMsg, setAccountMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -88,16 +88,16 @@ export function SettingsPage() {
         <Card>
           <CardHeader icon={<SparkIcon size={18} />} title="Appearance" />
           <p className="eyebrow mb-2">Theme</p>
-          <div role="radiogroup" aria-label="Theme" className="glass grid grid-cols-3 gap-1 rounded-2xl p-1">
+          <div role="radiogroup" aria-label="Theme" className="glass grid grid-cols-3 gap-1 rounded-xl p-1">
             {MODES.map((m) => (
               <button
                 key={m.id}
                 role="radio"
                 aria-checked={mode === m.id}
                 onClick={() => setMode(m.id)}
-                className={cn('relative flex h-11 items-center justify-center gap-2 rounded-xl text-[0.9rem] font-medium transition-colors', mode === m.id ? 'text-accent-fg' : 'text-ink-2 hover:text-ink')}
+                className={cn('relative flex h-10 items-center justify-center gap-2 rounded-lg text-[0.9rem] font-medium transition-colors', mode === m.id ? 'text-accent-fg' : 'text-ink-2 hover:text-ink')}
               >
-                {mode === m.id && <motion.span layoutId="theme-pill" className="absolute inset-0 rounded-xl bg-accent" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+                {mode === m.id && <motion.span layoutId="theme-pill" className="absolute inset-0 rounded-lg bg-accent" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
                 <span className="relative flex items-center gap-2">
                   {m.icon}
                   {m.label}
@@ -119,7 +119,7 @@ export function SettingsPage() {
                   title={a.name}
                   onClick={() => setAccent(a.id)}
                   className="relative grid size-11 place-items-center rounded-full transition-transform hover:scale-105"
-                  style={{ background: `linear-gradient(135deg, ${a.light}, ${a.dark})` }}
+                  style={{ background: resolved === 'dark' ? a.dark : a.light }}
                 >
                   {selected && (
                     <motion.span initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="grid size-full place-items-center rounded-full ring-2 ring-ink ring-offset-2 ring-offset-bg text-white">

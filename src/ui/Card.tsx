@@ -7,7 +7,7 @@ export function Card({ className, children, interactive }: { className?: string;
     <motion.section
       whileHover={interactive ? { y: -2 } : undefined}
       transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-      className={cn('glass rounded-[1.75rem] p-5 md:p-6', className)}
+      className={cn('glass rounded-2xl p-5 md:p-6', className)}
     >
       {children}
     </motion.section>
@@ -33,7 +33,7 @@ export function CardHeader({ icon, title, action }: { icon?: ReactNode; title: s
   return (
     <header className="mb-4 flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5">
-        {icon && <span className="grid size-8 place-items-center rounded-xl bg-accent-soft text-accent">{icon}</span>}
+        {icon && <span className="text-ink-3">{icon}</span>}
         <h2 className="text-[0.95rem] font-semibold">{title}</h2>
       </div>
       {action}
@@ -45,7 +45,7 @@ export function CardHeader({ icon, title, action }: { icon?: ReactNode; title: s
 export function EmptyState({ icon, title, body, compact }: { icon: ReactNode; title: string; body: string; compact?: boolean }) {
   return (
     <div className={cn('flex flex-col items-center text-center', compact ? 'gap-2 py-4' : 'gap-3 py-8')}>
-      <span className="breathe grid size-12 place-items-center rounded-2xl bg-accent-soft text-accent">{icon}</span>
+      <span className="text-ink-3">{icon}</span>
       <p className="text-[0.95rem] font-medium">{title}</p>
       <p className="max-w-[26ch] text-[0.85rem] leading-relaxed text-ink-3">{body}</p>
     </div>

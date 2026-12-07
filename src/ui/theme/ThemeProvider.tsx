@@ -13,17 +13,17 @@ export interface AccentOption {
 }
 
 export const ACCENTS: AccentOption[] = [
-  { id: 'dusk', name: 'Dusk', light: '#6b59e8', lightFg: '#ffffff', dark: '#9a8cff', darkFg: '#0b0c10' },
-  { id: 'ember', name: 'Ember', light: '#c9561f', lightFg: '#ffffff', dark: '#ff9a62', darkFg: '#0b0c10' },
-  { id: 'sage', name: 'Sage', light: '#2f7d5c', lightFg: '#ffffff', dark: '#6fcf9f', darkFg: '#0b0c10' },
-  { id: 'rose', name: 'Rose', light: '#c23b65', lightFg: '#ffffff', dark: '#ff86a5', darkFg: '#0b0c10' },
-  { id: 'ocean', name: 'Ocean', light: '#1f6fbd', lightFg: '#ffffff', dark: '#5cb0ff', darkFg: '#0b0c10' },
-  { id: 'gold', name: 'Gold', light: '#946a10', lightFg: '#ffffff', dark: '#e8bb55', darkFg: '#0b0c10' },
+  { id: 'clay', name: 'Clay', light: '#b4532a', lightFg: '#ffffff', dark: '#e0895e', darkFg: '#14110e' },
+  { id: 'moss', name: 'Moss', light: '#3d6b52', lightFg: '#ffffff', dark: '#86bf9c', darkFg: '#0e1410' },
+  { id: 'harbour', name: 'Harbour', light: '#2f5f8a', lightFg: '#ffffff', dark: '#86aedb', darkFg: '#0d1218' },
+  { id: 'rose', name: 'Rose', light: '#a8445f', lightFg: '#ffffff', dark: '#e58aa3', darkFg: '#160e11' },
+  { id: 'ochre', name: 'Ochre', light: '#8a6410', lightFg: '#ffffff', dark: '#dcb458', darkFg: '#15110a' },
+  { id: 'graphite', name: 'Graphite', light: '#34332f', lightFg: '#ffffff', dark: '#e3e2dc', darkFg: '#12120f' },
 ]
 
 const MODE_KEY = 'sanctuary:theme'
 const ACCENT_KEY = 'sanctuary:accent'
-const THEME_COLOR = { light: '#f5f3ef', dark: '#0b0c10' } as const
+const THEME_COLOR = { light: '#f6f5f1', dark: '#0f0f0e' } as const
 
 interface ThemeContextValue {
   mode: ThemeMode
@@ -52,7 +52,7 @@ function systemPrefersDark(): boolean {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>(() => readStored(MODE_KEY, ['system', 'light', 'dark'], 'system'))
   const [accentId, setAccentState] = useState<string>(() =>
-    readStored(ACCENT_KEY, ACCENTS.map((a) => a.id), 'dusk'),
+    readStored(ACCENT_KEY, ACCENTS.map((a) => a.id), 'clay'),
   )
   const [systemDark, setSystemDark] = useState(systemPrefersDark)
 

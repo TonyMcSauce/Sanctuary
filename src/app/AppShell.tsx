@@ -53,21 +53,14 @@ function SidebarLink({ item, collapsed }: { item: NavItem; collapsed: boolean })
       title={collapsed ? item.label : undefined}
       className={({ isActive }) =>
         cn(
-          'relative flex h-11 items-center gap-3.5 rounded-2xl px-3.5 text-[0.95rem] font-medium transition-colors',
+          'relative flex h-10 items-center gap-3.5 rounded-lg px-3 text-[0.93rem] font-medium transition-colors',
           collapsed && 'justify-center px-0',
-          isActive ? 'text-ink' : 'text-ink-2 hover:text-ink hover:bg-accent-soft',
+          isActive ? 'bg-[var(--line)] text-ink' : 'text-ink-2 hover:bg-[var(--line)] hover:text-ink',
         )
       }
     >
       {({ isActive }) => (
         <>
-          {isActive && (
-            <motion.span
-              layoutId="sidebar-active"
-              className="absolute inset-0 -z-0 rounded-2xl bg-accent-soft ring-1 ring-[var(--accent-line)]"
-              transition={{ type: 'spring', stiffness: 420, damping: 36 }}
-            />
-          )}
           <span className={cn('relative z-10', isActive && 'text-accent')}>{item.icon}</span>
           {!collapsed && <span className="relative z-10">{item.label}</span>}
         </>
@@ -81,8 +74,8 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
   const initial = (user?.displayName ?? user?.email ?? '?').charAt(0).toUpperCase()
   return (
     <aside
-      className="glass fixed inset-y-3 left-3 z-30 hidden flex-col rounded-[2rem] p-3 transition-[width] duration-300 ease-out md:flex"
-      style={{ width: collapsed ? 76 : 256 }}
+      className="fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-line bg-bg-elev p-3 transition-[width] duration-300 ease-out md:flex"
+      style={{ width: collapsed ? 72 : 264 }}
       aria-label="Primary"
     >
       <div className={cn('flex h-14 items-center', collapsed ? 'justify-center' : 'px-2')}>
@@ -100,13 +93,13 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
             onClick={onToggle}
             title={`${collapsed ? 'Expand' : 'Collapse'} sidebar (Ctrl or Cmd + B)`}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className={cn('flex h-11 items-center gap-3.5 rounded-2xl px-3.5 text-[0.95rem] font-medium text-ink-2 transition-colors hover:bg-accent-soft hover:text-ink', collapsed && 'justify-center px-0')}
+            className={cn('flex h-10 items-center gap-3.5 rounded-lg px-3 text-[0.93rem] font-medium text-ink-2 transition-colors hover:bg-[var(--line)] hover:text-ink', collapsed && 'justify-center px-0')}
           >
             <SidebarIcon />
             {!collapsed && <span>Collapse</span>}
           </button>
           <div className={cn('mt-1 flex items-center gap-3 rounded-2xl p-2', collapsed && 'justify-center')}>
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-sm font-semibold text-accent-fg">{initial}</span>
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--line)] text-sm font-semibold text-ink">{initial}</span>
             {!collapsed && (
               <span className="min-w-0 text-[0.82rem] leading-tight">
                 <span className="block truncate font-medium">{user?.displayName ?? 'Your account'}</span>
@@ -124,24 +117,24 @@ function BottomNav() {
   return (
     <nav
       aria-label="Primary"
-      className="glass-strong fixed inset-x-3 bottom-[calc(0.75rem+var(--safe-bottom))] z-30 rounded-[1.9rem] p-1.5 md:hidden"
+      className="glass-nav fixed inset-x-0 bottom-0 z-30 border-t pb-[var(--safe-bottom)] md:hidden"
     >
       <LayoutGroup id="bottom">
-        <ul className="grid grid-cols-5">
+        <ul className="mx-auto grid max-w-md grid-cols-5">
           {BOTTOM_NAV.map((item) => (
             <li key={item.to}>
-              <NavLink to={item.to} end={item.end} className="relative flex h-14 flex-col items-center justify-center gap-0.5 rounded-[1.4rem]">
+              <NavLink to={item.to} end={item.end} className="relative flex h-16 flex-col items-center justify-center gap-1">
                 {({ isActive }) => (
                   <>
                     {isActive && (
                       <motion.span
                         layoutId="bottom-active"
-                        className="absolute inset-0 rounded-[1.4rem] bg-accent-soft ring-1 ring-[var(--accent-line)]"
+                        className="absolute inset-x-5 top-0 h-0.5 rounded-full bg-accent"
                         transition={{ type: 'spring', stiffness: 440, damping: 34 }}
                       />
                     )}
-                    <span className={cn('relative transition-colors', isActive ? 'text-accent' : 'text-ink-2')}>{item.icon}</span>
-                    <span className={cn('relative text-[0.66rem] font-medium', isActive ? 'text-ink' : 'text-ink-3')}>{item.label}</span>
+                    <span className={cn('relative transition-colors', isActive ? 'text-accent' : 'text-ink-3')}>{item.icon}</span>
+                    <span className={cn('relative text-[0.68rem] font-medium', isActive ? 'text-ink' : 'text-ink-3')}>{item.label}</span>
                   </>
                 )}
               </NavLink>
@@ -205,7 +198,7 @@ function VerifyBanner() {
   }
 
   return (
-    <div className="glass mb-5 flex flex-col gap-3 rounded-3xl p-4 sm:flex-row sm:items-center sm:justify-between" role="status">
+    <div className="glass mb-5 flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between" role="status">
       <div className="min-w-0">
         <p className="text-[0.92rem] font-medium">Please verify your email</p>
         <p className="text-[0.84rem] text-ink-2">{message || `We sent a link to ${user.email}. Verifying keeps your account safe and recoverable.`}</p>
@@ -239,7 +232,7 @@ function CreateFab() {
         whileTap={{ scale: 0.92 }}
         whileHover={{ scale: 1.05 }}
         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-        className="fixed bottom-[calc(6.4rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-full bg-accent text-accent-fg shadow-[0_14px_34px_-8px_var(--accent)] md:bottom-8 md:right-8 md:size-[3.7rem]"
+        className="fixed bottom-[calc(5.25rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-full bg-accent text-accent-fg shadow-[0_6px_18px_-4px_rgb(0_0_0/0.35)] md:bottom-8 md:right-8"
       >
         <PlusIcon size={26} />
       </motion.button>
@@ -247,8 +240,8 @@ function CreateFab() {
         <p className="mb-3 text-[0.88rem] text-ink-2">Creation tools arrive with their modules. Here is what is coming.</p>
         <ul className="flex flex-col gap-2">
           {CREATE_OPTIONS.map((o) => (
-            <li key={o.label} className="hairline flex items-center gap-3 rounded-2xl p-3.5 opacity-80">
-              <span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent">{o.icon}</span>
+            <li key={o.label} className="hairline flex items-center gap-3 rounded-xl p-3.5 opacity-80">
+              <span className="text-ink-3">{o.icon}</span>
               <span className="flex-1 font-medium">{o.label}</span>
               <Pill>Milestone {o.milestone}</Pill>
             </li>
@@ -291,11 +284,10 @@ export function AppShell() {
   }, [toggle, navigate])
 
   return (
-    <div style={{ ['--sidebar-w' as string]: collapsed ? '100px' : '280px' }}>
-      <div className="aurora" aria-hidden />
+    <div style={{ ['--sidebar-w' as string]: collapsed ? '72px' : '264px' }}>
       <Sidebar collapsed={collapsed} onToggle={toggle} />
       <main className="md:pl-[var(--sidebar-w)] md:transition-[padding] md:duration-300">
-        <div className="mx-auto w-full max-w-[72rem] px-5 pb-40 md:px-10 md:pb-24 md:pt-10">
+        <div className="mx-auto w-full max-w-[72rem] px-5 pb-36 md:px-12 md:pb-24 md:pt-12">
           <MobileTopBar />
           <VerifyBanner />
           {/* Enter only: an exit animation would re-render the new route inside the old one. */}

@@ -20,14 +20,14 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center" role="dialog" aria-modal="true" aria-label={title}>
           <motion.div
-            className="absolute inset-0 bg-black/45 backdrop-blur-[3px]"
+            className="absolute inset-0 bg-black/40"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
           />
           <motion.div
-            className="glass-strong relative w-full max-w-md rounded-t-[2rem] p-5 pb-[calc(1.25rem+var(--safe-bottom))] md:rounded-[2rem] md:pb-6"
+            className="glass-strong relative w-full max-w-md rounded-t-3xl p-5 pb-[calc(1.25rem+var(--safe-bottom))] md:rounded-3xl md:pb-6"
             initial={{ y: 60, opacity: 0, scale: 0.98 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 40, opacity: 0 }}

@@ -5,14 +5,13 @@ import { AlertIcon } from '@/ui/icons'
 export function NotConfiguredScreen() {
   return (
     <div className="min-h-dvh">
-      <div className="aurora" aria-hidden />
       <div className="mx-auto grid min-h-dvh max-w-2xl place-items-center px-5 py-10">
         <div className="w-full">
           <div className="mb-7 flex justify-center">
             <Wordmark size={40} />
           </div>
-          <div className="glass-strong rounded-[2rem] p-6 sm:p-9">
-            <span className="grid size-12 place-items-center rounded-2xl bg-[color-mix(in_oklab,var(--warn)_18%,transparent)] text-warn">
+          <div className="glass-strong rounded-3xl p-6 sm:p-9">
+            <span className="text-warn">
               <AlertIcon />
             </span>
             <h1 className="display mt-5 text-3xl">Almost there. Firebase is not connected yet.</h1>

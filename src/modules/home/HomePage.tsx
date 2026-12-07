@@ -42,8 +42,8 @@ export function HomePage() {
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         <Cell className="md:col-span-2 xl:col-span-2">
           <Card className="h-full">
-            <CardHeader icon={<NotesIcon size={18} />} title="Quick note" action={<Pill tone="accent">Milestone 2</Pill>} />
-            <div className="hairline rounded-2xl bg-[var(--line)]/40 p-4 text-ink-3">
+            <CardHeader icon={<NotesIcon size={18} />} title="Quick note" action={<Pill>Milestone 2</Pill>} />
+            <div className="hairline rounded-xl p-4 text-ink-3">
               <p className="text-[0.95rem]">Capture a thought the moment it arrives.</p>
               <p className="mt-6 text-[0.8rem]">Notes switch on in Milestone 2, with automatic saving and offline writing.</p>
             </div>
@@ -56,7 +56,7 @@ export function HomePage() {
             <p className="text-[0.92rem] text-ink-2">
               {online ? 'You are connected.' : 'You are offline.'} Offline writing and automatic cloud sync arrive in Milestone 3.
             </p>
-            <div className="mt-4 flex items-center justify-between rounded-2xl bg-[var(--line)]/40 px-4 py-3 text-[0.85rem]">
+            <div className="mt-4 flex items-center justify-between rounded-xl bg-[var(--line)] px-4 py-3 text-[0.85rem]">
               <span className="text-ink-3">Last successful sync</span>
               <span className="font-medium">Not yet</span>
             </div>

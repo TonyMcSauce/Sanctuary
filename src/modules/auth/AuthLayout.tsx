@@ -12,7 +12,6 @@ const PROMISES = [
 export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer?: ReactNode }) {
   return (
     <div className="min-h-dvh">
-      <div className="aurora" aria-hidden />
       <div className="mx-auto grid min-h-dvh max-w-[76rem] items-center gap-12 px-5 py-[calc(2rem+var(--safe-top))] lg:grid-cols-[1.05fr_0.95fr] lg:px-10">
         <motion.section
           className="hidden lg:block"
@@ -26,7 +25,7 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
           <ul className="mt-12 flex flex-col gap-5">
             {PROMISES.map((p) => (
               <li key={p.title} className="flex items-start gap-4">
-                <span className="glass grid size-11 shrink-0 place-items-center rounded-2xl text-accent">{p.icon}</span>
+                <span className="mt-0.5 shrink-0 text-ink-3">{p.icon}</span>
                 <span>
                   <span className="block font-medium">{p.title}</span>
                   <span className="block text-[0.92rem] text-ink-3">{p.body}</span>
@@ -45,7 +44,7 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
           <div className="mb-7 flex justify-center lg:hidden">
             <Wordmark size={40} />
           </div>
-          <div className="glass-strong rounded-[2rem] p-6 sm:p-8">
+          <div className="glass-strong rounded-3xl p-6 sm:p-8">
             <h2 className="display text-[1.85rem] leading-tight">{title}</h2>
             <p className="mt-1.5 text-[0.95rem] text-ink-2">{subtitle}</p>
             <div className="mt-6">{children}</div>

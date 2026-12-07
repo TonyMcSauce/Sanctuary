@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion'
 import type { ReactNode } from 'react'
 import { Card, Pill } from '@/ui'
 import { CheckIcon } from '@/ui/icons'
@@ -24,18 +23,12 @@ export function ModulePage({ title, tagline, milestone, icon, features, aside }:
       </header>
 
       <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
-        <Card className="relative overflow-hidden">
-          <motion.div
-            aria-hidden
-            className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-accent opacity-[0.12] blur-3xl"
-            animate={{ scale: [1, 1.12, 1] }}
-            transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-          />
+        <Card>
           <div className="relative">
-            <span className="grid size-14 place-items-center rounded-2xl bg-accent-soft text-accent">{icon}</span>
+            <span className="text-ink-3">{icon}</span>
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <h2 className="display text-2xl">Coming in Milestone {milestone}</h2>
-              <Pill tone="accent">Not built yet</Pill>
+              <Pill>Not built yet</Pill>
             </div>
             <p className="mt-2 text-[0.95rem] text-ink-2">
               This space is part of the plan and its foundations are in place, but it is not usable yet. Here is what it will offer.
@@ -43,8 +36,8 @@ export function ModulePage({ title, tagline, milestone, icon, features, aside }:
             <ul className="mt-5 grid gap-2.5 sm:grid-cols-2">
               {features.map((f) => (
                 <li key={f} className="flex items-start gap-2.5 text-[0.92rem]">
-                  <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">
-                    <CheckIcon size={12} />
+                  <span className="mt-1 shrink-0 text-accent">
+                    <CheckIcon size={14} />
                   </span>
                   <span className="text-ink-2">{f}</span>
                 </li>

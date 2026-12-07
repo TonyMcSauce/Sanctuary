@@ -3,60 +3,55 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /* ------------------------------------------------------------------ */
-/* Design tokens. Components use these names, never raw colours.       */
+/* Design tokens. Flat, warm neutrals with one restrained accent.      */
+/* Components use these names, never raw colours.                      */
 /* ------------------------------------------------------------------ */
 
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --bg: #f5f3ef;
+  --bg: #f6f5f1;
   --bg-elev: #ffffff;
-  --surface: rgb(255 255 255 / 0.62);
-  --surface-strong: rgb(255 255 255 / 0.82);
-  --line: rgb(28 25 20 / 0.09);
-  --line-strong: rgb(28 25 20 / 0.16);
-  --ink: #1b1a17;
-  --ink-2: #5d5a53;
-  --ink-3: #8b877e;
-  --danger: #c0392b;
-  --ok: #2e8b63;
-  --warn: #b7791f;
-  --glass-highlight: rgb(255 255 255 / 0.9);
-  --shadow-glass: 0 1px 0 rgb(255 255 255 / 0.8) inset, 0 10px 30px -12px rgb(40 30 10 / 0.18),
-    0 2px 6px -2px rgb(40 30 10 / 0.06);
-  --shadow-float: 0 18px 40px -12px rgb(40 30 10 / 0.3), 0 4px 10px -4px rgb(40 30 10 / 0.12);
-  --aurora-a: 0.22;
-  --aurora-b: 0.14;
+  --surface: #ffffff;
+  --surface-strong: #ffffff;
+  --line: rgb(24 22 18 / 0.1);
+  --line-strong: rgb(24 22 18 / 0.18);
+  --ink: #1a1917;
+  --ink-2: #5c5a54;
+  --ink-3: #8d8a82;
+  --danger: #b3382c;
+  --ok: #2c7a56;
+  --warn: #a8691a;
+  --shadow-card: 0 1px 2px rgb(24 22 18 / 0.05);
+  --shadow-float: 0 24px 60px -24px rgb(24 22 18 / 0.35), 0 2px 8px rgb(24 22 18 / 0.08);
+  --nav-bg: rgb(246 245 241 / 0.82);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0b0c10;
-  --bg-elev: #14161d;
-  --surface: rgb(28 31 42 / 0.55);
-  --surface-strong: rgb(32 36 49 / 0.78);
+  --bg: #0f0f0e;
+  --bg-elev: #171716;
+  --surface: #171716;
+  --surface-strong: #1e1e1c;
   --line: rgb(255 255 255 / 0.08);
-  --line-strong: rgb(255 255 255 / 0.15);
-  --ink: #f3f2ee;
-  --ink-2: #a9a8a2;
-  --ink-3: #75746f;
-  --danger: #ff7a6b;
-  --ok: #5fd6a2;
-  --warn: #f0b955;
-  --glass-highlight: rgb(255 255 255 / 0.1);
-  --shadow-glass: 0 1px 0 rgb(255 255 255 / 0.07) inset, 0 14px 36px -14px rgb(0 0 0 / 0.7),
-    0 2px 6px -2px rgb(0 0 0 / 0.4);
-  --shadow-float: 0 20px 44px -12px rgb(0 0 0 / 0.75), 0 4px 12px -4px rgb(0 0 0 / 0.5);
-  --aurora-a: 0.3;
-  --aurora-b: 0.18;
+  --line-strong: rgb(255 255 255 / 0.16);
+  --ink: #efeeea;
+  --ink-2: #a3a29c;
+  --ink-3: #74736d;
+  --danger: #f0786b;
+  --ok: #6bcf9f;
+  --warn: #e8b560;
+  --shadow-card: none;
+  --shadow-float: 0 24px 60px -20px rgb(0 0 0 / 0.8), 0 2px 8px rgb(0 0 0 / 0.4);
+  --nav-bg: rgb(15 15 14 / 0.8);
 }
 
 /* Accent is set at runtime by ThemeProvider. These are safe defaults. */
 :root {
-  --accent: #7a6af2;
+  --accent: #b4532a;
   --accent-fg: #ffffff;
-  --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent);
-  --accent-line: color-mix(in oklab, var(--accent) 38%, transparent);
+  --accent-soft: color-mix(in oklab, var(--accent) 10%, transparent);
+  --accent-line: color-mix(in oklab, var(--accent) 35%, transparent);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --sidebar-w: 0px;
@@ -78,16 +73,11 @@
   --color-danger: var(--danger);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
-  --shadow-glass: var(--shadow-glass);
   --shadow-float: var(--shadow-float);
   --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto,
     'Helvetica Neue', sans-serif;
   --font-display: 'New York', 'Iowan Old Style', 'Palatino Linotype', 'Source Serif Pro', Georgia, serif;
 }
-
-/* ------------------------------------------------------------------ */
-/* Base                                                                */
-/* ------------------------------------------------------------------ */
 
 @layer base {
   html {
@@ -99,7 +89,6 @@
   body {
     margin: 0;
     min-height: 100dvh;
-    /* No background here: html paints it, so the .aurora layer (z-index -1) stays visible. */
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: 16px;
@@ -126,24 +115,28 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Surfaces and atmosphere                                             */
+/* Surfaces. Solid and quiet. Glass is reserved for navigation.        */
 /* ------------------------------------------------------------------ */
 
 @layer components {
   .glass {
     background: var(--surface);
     border: 1px solid var(--line);
-    box-shadow: var(--shadow-glass);
-    -webkit-backdrop-filter: blur(24px) saturate(1.5);
-    backdrop-filter: blur(24px) saturate(1.5);
+    box-shadow: var(--shadow-card);
   }
 
   .glass-strong {
     background: var(--surface-strong);
     border: 1px solid var(--line-strong);
     box-shadow: var(--shadow-float);
-    -webkit-backdrop-filter: blur(32px) saturate(1.7);
-    backdrop-filter: blur(32px) saturate(1.7);
+  }
+
+  /* The one place translucency is used: navigation floating over content. */
+  .glass-nav {
+    background: var(--nav-bg);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6);
+    backdrop-filter: blur(22px) saturate(1.6);
+    border-color: var(--line);
   }
 
   .hairline {
@@ -165,29 +158,6 @@
   }
 }
 
-.aurora {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  overflow: hidden;
-  background:
-    radial-gradient(60rem 40rem at 12% -8%, color-mix(in oklab, var(--accent) calc(var(--aurora-a) * 100%), transparent), transparent 62%),
-    radial-gradient(48rem 36rem at 100% 8%, color-mix(in oklab, var(--accent) calc(var(--aurora-b) * 100%), #4aa3ff 40%), transparent 60%),
-    radial-gradient(56rem 40rem at 50% 120%, color-mix(in oklab, var(--accent) calc(var(--aurora-b) * 100%), #ff8ab0 35%), transparent 62%),
-    var(--bg);
-}
-
-.aurora::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  opacity: 0.5;
-  mix-blend-mode: overlay;
-  /* fine grain keeps large gradients from banding */
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .22 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-}
-
 @keyframes shimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
@@ -201,8 +171,8 @@
 }
 
 @keyframes breathe {
-  0%, 100% { opacity: 0.55; transform: scale(0.96); }
-  50% { opacity: 1; transform: scale(1); }
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
 }
 
 .breathe {

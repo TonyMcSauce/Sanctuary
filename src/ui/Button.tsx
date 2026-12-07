@@ -7,15 +7,15 @@ type Variant = 'primary' | 'glass' | 'ghost' | 'danger'
 type Size = 'md' | 'lg' | 'sm'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-accent text-accent-fg shadow-[0_8px_24px_-8px_var(--accent)] hover:brightness-110',
-  glass: 'glass text-ink hover:bg-surface-strong',
+  primary: 'bg-accent text-accent-fg hover:brightness-110',
+  glass: 'glass text-ink hover:border-[var(--line-strong)]',
   ghost: 'text-ink-2 hover:text-ink hover:bg-accent-soft',
   danger: 'hairline text-danger hover:bg-[color-mix(in_oklab,var(--danger)_10%,transparent)]',
 }
 const sizes: Record<Size, string> = {
-  sm: 'h-9 px-3.5 text-sm rounded-xl gap-2',
-  md: 'h-11 px-5 text-[0.95rem] rounded-2xl gap-2.5',
-  lg: 'h-[3.25rem] px-6 text-base rounded-2xl gap-3',
+  sm: 'h-9 px-3.5 text-sm rounded-lg gap-2',
+  md: 'h-11 px-5 text-[0.95rem] rounded-xl gap-2.5',
+  lg: 'h-[3.1rem] px-6 text-base rounded-xl gap-3',
 }
 
 interface ButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> {

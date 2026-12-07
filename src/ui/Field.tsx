@@ -23,7 +23,7 @@ export function Field({ label, hint, error, leading, type = 'text', className, i
       </label>
       <div
         className={cn(
-          'glass group flex h-12 items-center gap-2.5 rounded-2xl px-3.5 transition-[border-color,box-shadow] focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_4px_var(--accent-soft)]',
+          'glass group flex h-12 items-center gap-2.5 rounded-xl px-3.5 transition-[border-color,box-shadow] focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_3px_var(--accent-soft)]',
           error && 'border-danger',
         )}
       >
