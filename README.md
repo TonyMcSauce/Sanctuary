@@ -6,7 +6,7 @@ Sanctuary is a premium, offline-first Progressive Web App for notes, tasks, jour
 
 ## Where the project stands
 
-This repository contains **Milestone 1: Foundation**. It is a polished, working application shell, and it is honest about what is not built yet.
+This repository contains Milestones 1 to 4: foundation, notes, the offline engine with sync, and productivity (tasks, reminders, journal and calendar). It is honest about what is not built yet.
 
 | Area | Status |
 | --- | --- |
@@ -19,9 +19,10 @@ This repository contains **Milestone 1: Foundation**. It is a polished, working 
 | PWA (manifest, icons, service worker for the app shell) | Done |
 | Database abstraction layer | Done |
 | Cloud database (Cloudflare D1) behind a Worker that verifies Firebase sign in tokens | Done (Milestone 3) |
-| Dashboard | Layout done, with honest empty states until its modules exist |
+| Dashboard | Done: today's tasks, reminders, today's journal, pinned and recent notes, weekly overview |
 | Notes: rich editor, folders, tags, favourites, pins, search, Trash, automatic saving, backup export | Done (Milestone 2) |
-| Tasks, Journal, Library, Vault | Placeholders marked "Coming in Milestone N" |
+| Tasks (due dates and times, priority, tags, subtasks, quick add), Journal (daily entries, mood, prompts), Calendar, in app reminders | Done (Milestone 4) |
+| Library, Vault | Placeholders marked "Coming in Milestone N" |
 | Offline first writes, upload queue, sync between devices, conflict handling that keeps both versions | Done (Milestone 3) |
 | Vault encryption | Milestone 5 |
 
@@ -79,7 +80,7 @@ Copy `.env.example` to `.env` for local work. On Cloudflare Pages, add the same 
 Sync needs one D1 database and the Worker in `worker/`, both already described in `wrangler.jsonc`.
 
 1. Create the database once: `npx wrangler d1 create sanctuary-db`, then put the returned id in `wrangler.jsonc` under `d1_databases`.
-2. Apply the schema: `npx wrangler d1 migrations apply sanctuary-db --remote`. Do this before deploying a Worker that needs a new table.
+2. Apply the schema: `npx wrangler d1 migrations apply sanctuary-db --remote`. Do this before deploying a Worker that needs a new table. Milestone 4 adds `migrations/0002_tasks_and_journal.sql` (additive only).
 3. Set `FIREBASE_PROJECT_ID` in `wrangler.jsonc` to your Firebase project id. Tokens issued for any other project are rejected.
 4. Deploy as below. Requests to `/api/*` always run the Worker, everything else is served as static files.
 
@@ -155,6 +156,7 @@ Sanctuary is designed so that security does not depend on obscurity, but browser
 * **Browser encryption cannot defend against a compromised device or browser**, malicious extensions, or cross site scripting that runs inside the app. This is why the app avoids unsafe HTML, validates input, and will ship with a Content Security Policy once the editor exists.
 * **Biometrics unlock a key stored on the device.** They are a convenience and do not replace encryption.
 * **Google sign in inside an installed iPhone or iPad web app** falls back to a redirect when pop-ups are blocked. Browsers that block third party storage can break that redirect when the site domain differs from the Firebase `authDomain`. Email and password sign in is unaffected. A full fix (serving the Firebase auth helper from your own domain through a Pages Function) is planned for the release milestone. See Firebase's guidance on best practices for `signInWithRedirect`.
+* **Reminders only fire while Sanctuary is open.** A web app cannot wake a closed phone without a push service, and that is not built yet. Reminders appear as an in app banner and, if you allow it, a system notification. On a phone, add Sanctuary to your home screen first. True background reminders would need a push service and a scheduled Worker, and are a separate decision.
 * **Service worker caches contain only the application shell**, never your content.
 * Firebase configuration values are public by design. Protection comes from verified identities and server side checks.
 
@@ -162,8 +164,8 @@ Sanctuary is designed so that security does not depend on obscurity, but browser
 
 1. **Foundation** (done)
 2. **Notes** (done): editor, folders, tags, search, favourites, automatic saving
-3. **Offline engine** (this release): IndexedDB, local first writes, sync queue, conflict detection that keeps both versions, backup and export
-4. **Productivity:** tasks, reminders, daily notes, journal, calendar
+3. **Offline engine** (done): IndexedDB, local first writes, sync queue, conflict detection that keeps both versions, backup and export
+4. **Productivity** (this release): tasks, reminders, daily notes, journal, calendar
 5. **Private vault:** independent passphrase, encryption, recovery, biometric unlock
 6. **Library and expansion:** files, attachments, previews, voice notes
 7. **Release:** security, offline, sync, cross device, accessibility and backup restoration testing

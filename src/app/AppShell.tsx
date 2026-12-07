@@ -16,6 +16,7 @@ import {
 } from '@/ui/icons'
 import { authService } from '@/services/auth'
 import { NotesProvider, useNotesStore, useSync } from '@/modules/notes/NotesProvider'
+import { RemindersHost } from '@/modules/tasks/reminders'
 import { syncLabel } from '@/services/sync/label'
 import { useAuth } from './AuthProvider'
 import { BOTTOM_NAV, NAV_ITEMS, SETTINGS_ITEM, type NavItem } from './nav'
@@ -225,11 +226,6 @@ function VerifyBanner() {
   )
 }
 
-const COMING_SOON = [
-  { label: 'New task', icon: <TasksIcon />, milestone: 4 },
-  { label: 'Journal entry', icon: <JournalIcon />, milestone: 4 },
-]
-
 /** True while the person is scrolling down, so floating controls can get out of the way of content. */
 function useScrollingDown(): boolean {
   const [down, setDown] = useState(false)
@@ -259,6 +255,10 @@ function CreateFab() {
     const note = await store.createNote()
     navigate(`/notes/${note.id}`)
   }
+  const go = (to: string) => {
+    setOpen(false)
+    navigate(to)
+  }
   const close = useCallback(() => setOpen(false), [])
   const hidden = useScrollingDown()
   return (
@@ -282,13 +282,18 @@ function CreateFab() {
               <span className="flex-1 font-medium">New note</span>
             </button>
           </li>
-          {COMING_SOON.map((o) => (
-            <li key={o.label} className="hairline flex items-center gap-3 rounded-xl p-3.5 opacity-80">
-              <span className="text-ink-3">{o.icon}</span>
-              <span className="flex-1 font-medium">{o.label}</span>
-              <Pill>Milestone {o.milestone}</Pill>
-            </li>
-          ))}
+          <li>
+            <button onClick={() => go('/tasks?add=1')} className="hairline flex w-full items-center gap-3 rounded-xl p-3.5 text-left hover:border-[var(--line-strong)]">
+              <span className="text-accent"><TasksIcon /></span>
+              <span className="flex-1 font-medium">New task</span>
+            </button>
+          </li>
+          <li>
+            <button onClick={() => go('/journal')} className="hairline flex w-full items-center gap-3 rounded-xl p-3.5 text-left hover:border-[var(--line-strong)]">
+              <span className="text-accent"><JournalIcon /></span>
+              <span className="flex-1 font-medium">Journal entry</span>
+            </button>
+          </li>
         </ul>
       </Sheet>
     </>
@@ -351,6 +356,7 @@ export function AppShell() {
       </main>
       <BottomNav />
       <CreateFab />
+      <RemindersHost />
     </div>
     </NotesProvider>
   )

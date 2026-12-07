@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { exportBackup } from '@/modules/notes/backup'
 import { useAuth } from '@/app/AuthProvider'
-import { useNotes, useSync } from '@/modules/notes/NotesProvider'
+import { useNotes, useSync, useTasks } from '@/modules/notes/NotesProvider'
 import { syncLabel } from '@/services/sync/label'
 import { closeAllDatabases, databaseName, deleteDatabase, requestPersistentStorage, storageStatus, type StorageStatus } from '@/services/local'
 import { Button, Card, CardHeader, Pill } from '@/ui'
@@ -10,7 +10,8 @@ import { CloudIcon } from '@/ui/icons'
 const mb = (n: number | null) => (n === null ? 'unknown' : n < 1024 * 1024 ? 'under 1 MB' : `${(n / 1024 / 1024).toFixed(1)} MB`)
 
 export function DataCard() {
-  const { store, notes } = useNotes()
+  const { store, notes, journal } = useNotes()
+  const { store: tasksStore, tasks } = useTasks()
   const sync = useSync()
   const { user } = useAuth()
   const info = syncLabel(sync)
@@ -28,7 +29,7 @@ export function DataCard() {
     setStatus(await storageStatus())
   }
   const backup = async () => {
-    const outcome = await exportBackup(store)
+    const outcome = await exportBackup(store, tasksStore)
     setMessage(outcome === 'cancelled' ? '' : outcome === 'shared' ? 'Backup shared.' : 'Backup downloaded to this device.')
   }
 
@@ -39,7 +40,7 @@ export function DataCard() {
       setMessage('New changes are still waiting to upload. Please wait for sync to finish.')
       return
     }
-    if (!window.confirm('Remove all notes from this device? They stay safe in your account and will download again when you sign in. This cannot be undone on this device.')) return
+    if (!window.confirm('Remove all notes, tasks and journal entries from this device? They stay safe in your account and will download again when you sign in. This cannot be undone on this device.')) return
     setRemoving(true)
     try {
       sync.engine.stop()
@@ -57,12 +58,14 @@ export function DataCard() {
     <Card>
       <CardHeader icon={<CloudIcon size={18} />} title="Your data" />
       <p className="text-[0.92rem] text-ink-2">
-        Your notes are stored on this device first, so they open instantly and work offline, then sync to your account so your other devices stay up to date. Notes are encrypted in transit and at rest in the cloud. End to end encryption arrives with the private Vault.
+        Your notes, tasks and journal are stored on this device first, so they open instantly and work offline, then sync to your account so your other devices stay up to date. Everything is encrypted in transit and at rest in the cloud. End to end encryption arrives with the private Vault.
       </p>
       <dl className="mt-4 divide-y divide-line text-[0.9rem]">
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Sync</dt><dd><Pill tone={info.tone}>{info.label}</Pill></dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Last synced</dt><dd className="font-medium">{sync.lastSyncAt ? new Date(sync.lastSyncAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not yet'}</dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Notes on this device</dt><dd className="font-medium">{notes.filter((n) => !n.deleted_at).length}</dd></div>
+        <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Journal entries</dt><dd className="font-medium">{journal.filter((n) => !n.deleted_at).length}</dd></div>
+        <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Tasks</dt><dd className="font-medium">{tasks.filter((t) => !t.deleted_at).length}</dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Space used</dt><dd className="font-medium">{mb(status?.usedBytes ?? null)}</dd></div>
         <div className="flex items-center justify-between py-3">
           <dt className="text-ink-2">Protected from clean up</dt>

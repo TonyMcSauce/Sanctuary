@@ -2,12 +2,15 @@ import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { displayTitle, preview } from '@/modules/notes/model'
-import { useNotes, useSync } from '@/modules/notes/NotesProvider'
+import { useNotes, useSync, useTasks } from '@/modules/notes/NotesProvider'
+import { filterTasks, isDone, isLive, upcomingReminders } from '@/modules/tasks/model'
+import { addDays, formatDue, localDate } from '@/lib/dates'
 import { syncLabel } from '@/services/sync/label'
 import type { DocJSON } from '@/modules/notes/types'
+import type { Task } from '@/modules/tasks/types'
 import { SyncBadge } from '@/app/AppShell'
 import { useUser } from '@/app/AuthProvider'
-import { Button, Card, CardHeader, EmptyState, Pill } from '@/ui'
+import { Button, Card, CardHeader, EmptyState } from '@/ui'
 import { BellIcon, ChartIcon, CheckIcon, CloudIcon, JournalIcon, NotesIcon, PinIcon, SparkIcon, TasksIcon } from '@/ui/icons'
 import { firstNameFor, formatLongDate, greetingFor } from './greeting'
 
@@ -96,11 +99,53 @@ function NoteLinks({ pinned }: { pinned: boolean }) {
   )
 }
 
+function TaskLines({ tasks, empty, showDue }: { tasks: Task[]; empty: React.ReactNode; showDue?: boolean }) {
+  const { store } = useTasks()
+  if (tasks.length === 0) return <>{empty}</>
+  return (
+    <ul className="flex flex-col gap-1">
+      {tasks.slice(0, 5).map((t) => (
+        <li key={t.id} className="flex items-center gap-3 rounded-lg px-1 py-1.5">
+          <button
+            aria-label={`Mark ${t.title} done`}
+            onClick={() => void store.setCompleted(t.id, true)}
+            className="grid size-5 shrink-0 place-items-center rounded-full border border-[var(--line-strong)] hover:border-accent"
+          />
+          <Link to="/tasks" className="min-w-0 flex-1 truncate text-[0.92rem]">{t.title}</Link>
+          {showDue && <span className="shrink-0 text-[0.78rem] text-ink-3">{formatDue(t.due_date, t.due_time)}</span>}
+        </li>
+      ))}
+      {tasks.length > 5 && <li className="px-1 pt-1 text-[0.8rem] text-ink-3">and {tasks.length - 5} more</li>}
+    </ul>
+  )
+}
+
+function Stat({ value, label }: { value: number; label: string }) {
+  return (
+    <div className="rounded-xl bg-[var(--line)] px-4 py-3">
+      <div className="display text-[1.8rem] leading-none">{value}</div>
+      <div className="mt-1.5 text-[0.8rem] text-ink-3">{label}</div>
+    </div>
+  )
+}
+
 export function HomePage() {
   const user = useUser()
   const sync = useSync()
   const now = new Date()
   const name = firstNameFor(user)
+  const { notes, journal } = useNotes()
+  const { tasks } = useTasks()
+  const today = localDate(now)
+  const todays = filterTasks(tasks, 'today', '', now)
+  const overdue = todays.filter((t) => (t.due_date as string) < today).length
+  const reminders = upcomingReminders(tasks, now)
+  const todayEntries = journal.filter((j) => !j.deleted_at && j.entry_date === today)
+  const weekFrom = addDays(today, -6)
+  const doneThisWeek = tasks.filter((t) => isLive(t) && isDone(t) && localDate(new Date(t.completed_at as string)) >= weekFrom).length
+  const openCount = tasks.filter((t) => isLive(t) && !isDone(t)).length
+  const journalDays = new Set(journal.filter((j) => !j.deleted_at && j.entry_date && j.entry_date >= weekFrom).map((j) => j.entry_date)).size
+  const noteCount = notes.filter((n) => !n.deleted_at).length
 
   return (
     <motion.div variants={container} initial="hidden" animate="show">
@@ -138,15 +183,16 @@ export function HomePage() {
 
         <Cell>
           <Card className="h-full">
-            <CardHeader icon={<TasksIcon size={18} />} title="Today's tasks" action={<Pill>Milestone 4</Pill>} />
-            <EmptyState compact icon={<CheckIcon />} title="A clear day" body="Tasks you plan for today will gather here." />
+            <CardHeader icon={<TasksIcon size={18} />} title="Today's tasks" action={<Link to="/tasks" className="text-[0.82rem] font-medium text-accent">Open tasks</Link>} />
+            {overdue > 0 && <p className="mb-2 text-[0.8rem] text-ink-3">{overdue} overdue</p>}
+            <TaskLines tasks={todays} empty={<EmptyState compact icon={<CheckIcon />} title="A clear day" body="Tasks you plan for today will gather here." />} />
           </Card>
         </Cell>
 
         <Cell>
           <Card className="h-full">
-            <CardHeader icon={<BellIcon size={18} />} title="Reminders" action={<Pill>Milestone 4</Pill>} />
-            <EmptyState compact icon={<BellIcon />} title="Nothing on the horizon" body="Reminders you set will appear in order." />
+            <CardHeader icon={<BellIcon size={18} />} title="Reminders" />
+            <TaskLines tasks={reminders} showDue empty={<EmptyState compact icon={<BellIcon />} title="Nothing on the horizon" body="Tasks with a time in the next day will appear in order." />} />
           </Card>
         </Cell>
 
@@ -166,18 +212,28 @@ export function HomePage() {
 
         <Cell>
           <Card className="h-full">
-            <CardHeader icon={<JournalIcon size={18} />} title="Today's journal" action={<Pill>Milestone 4</Pill>} />
-            <p className="text-[0.92rem] text-ink-2">A quiet page for how today felt will be waiting here each morning.</p>
+            <CardHeader icon={<JournalIcon size={18} />} title="Today's journal" />
+            <p className="text-[0.92rem] text-ink-2">
+              {todayEntries.length > 0
+                ? `You have written ${todayEntries.length === 1 ? 'an entry' : `${todayEntries.length} entries`} today. Thank you for making the time.`
+                : 'A quiet page for how today felt is waiting for you.'}
+            </p>
             <Link to="/journal" className="mt-4 inline-block">
-              <Button variant="glass" size="sm">See what is planned</Button>
+              <Button variant="glass" size="sm">{todayEntries.length > 0 ? 'Open today' : "Write today's entry"}</Button>
             </Link>
           </Card>
         </Cell>
 
         <Cell className="md:col-span-2 xl:col-span-3">
           <Card>
-            <CardHeader icon={<ChartIcon size={18} />} title="Productivity overview" action={<Pill>Milestone 4</Pill>} />
-            <p className="text-[0.92rem] text-ink-2">Once you have notes, tasks and journal entries, a gentle summary of your week will appear here. There is nothing to measure yet.</p>
+            <CardHeader icon={<ChartIcon size={18} />} title="Productivity overview" />
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+              <Stat value={doneThisWeek} label="Tasks completed, last 7 days" />
+              <Stat value={openCount} label="Open tasks" />
+              <Stat value={overdue} label="Overdue" />
+              <Stat value={journalDays} label="Journal days, last 7 days" />
+              <Stat value={noteCount} label="Notes" />
+            </div>
           </Card>
         </Cell>
       </div>

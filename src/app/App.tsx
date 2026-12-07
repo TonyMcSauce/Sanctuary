@@ -5,9 +5,7 @@ import { LoginPage, ResetPage, SignupPage } from '@/modules/auth/AuthPages'
 import { SettingsPage } from '@/modules/settings/SettingsPage'
 import { NotConfiguredScreen } from '@/modules/auth/NotConfigured'
 import { HomePage } from '@/modules/home/HomePage'
-import { JournalPage } from '@/modules/journal/JournalPage'
 import { LibraryPage } from '@/modules/library/LibraryPage'
-import { TasksPage } from '@/modules/tasks/TasksPage'
 import { VaultPage } from '@/modules/vault/VaultPage'
 import { authService } from '@/services/auth'
 import { AppShell } from './AppShell'
@@ -15,6 +13,9 @@ import { PublicOnly, RequireAuth } from './guards'
 
 
 const NotesModule = lazy(() => import('@/modules/notes/NotesModule'))
+const TasksModule = lazy(() => import('@/modules/tasks/TasksModule'))
+const JournalModule = lazy(() => import('@/modules/journal/JournalModule'))
+const loading = <div className="skeleton h-64 rounded-2xl" />
 
 export function App() {
   if (!authService.isConfigured) return <NotConfiguredScreen />
@@ -32,8 +33,8 @@ export function App() {
         <Route element={<AppShell />}>
           <Route index element={<HomePage />} />
           <Route path="notes/*" element={<Suspense fallback={<div className="skeleton h-64 rounded-2xl" />}><NotesModule /></Suspense>} />
-          <Route path="tasks" element={<TasksPage />} />
-          <Route path="journal" element={<JournalPage />} />
+          <Route path="tasks" element={<Suspense fallback={loading}><TasksModule /></Suspense>} />
+          <Route path="journal" element={<Suspense fallback={loading}><JournalModule /></Suspense>} />
           <Route path="vault" element={<VaultPage />} />
           <Route path="library" element={<LibraryPage />} />
           <Route path="settings" element={<SettingsPage />} />

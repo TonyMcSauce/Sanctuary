@@ -34,6 +34,7 @@ function NoteRow({ note, active, search }: { note: Note; active: boolean; search
       >
         <span className="flex items-center gap-2">
           {note.pinned && <PinIcon size={14} className="shrink-0 text-accent" />}
+          {note.kind === 'journal' && <span className="shrink-0 rounded-md bg-[var(--line)] px-1.5 py-0.5 text-[0.68rem] text-ink-2">Journal</span>}
           <span className="min-w-0 flex-1 truncate font-medium">{displayTitle(note)}</span>
           <span className="shrink-0 text-[0.75rem] text-ink-3">{dateFormat.format(new Date(note.updated_at))}</span>
         </span>
@@ -51,13 +52,14 @@ function NoteRow({ note, active, search }: { note: Note; active: boolean; search
 }
 
 function ListPane({ onOpenFilters, className }: { onOpenFilters: () => void; className?: string }) {
-  const { notes, folders, store, ready, error } = useNotes()
+  const { notes, allNotes, folders, store, ready, error } = useNotes()
   const [filter, search] = useNotesFilter()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const match = useMatch('/notes/:noteId')
   const activeId = match?.params.noteId
-  const visible = useMemo(() => filterNotes(notes, folders, filter), [notes, folders, filter])
+  // Trash is shared: deleted journal entries can be restored from here too.
+  const visible = useMemo(() => filterNotes(filter.view === 'trash' ? allNotes : notes, folders, filter), [notes, allNotes, folders, filter])
   const title = filter.view === 'trash' ? 'Trash' : filter.view === 'favourites' ? 'Favourites' : filter.folderId ? folders.find((f) => f.id === filter.folderId)?.name ?? 'Folder' : filter.tag ? `#${filter.tag}` : 'All notes'
 
   const create = async () => {
@@ -129,11 +131,11 @@ function SaveLabel({ state }: { state: SaveState }) {
 
 function EditorRoute() {
   const { noteId = '' } = useParams()
-  const { notes, folders, store, ready, remoteRev } = useNotes()
+  const { allNotes, folders, store, ready, remoteRev } = useNotes()
   const [, search] = useNotesFilter()
   const navigate = useNavigate()
   const [saveState, setSaveState] = useState<SaveState>('saved')
-  const note = notes.find((n) => n.id === noteId)
+  const note = allNotes.find((n) => n.id === noteId)
   const back = `/notes${search}`
 
   useEffect(() => setSaveState('saved'), [noteId])

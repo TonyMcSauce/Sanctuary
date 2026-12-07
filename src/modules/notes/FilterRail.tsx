@@ -25,7 +25,7 @@ function Row({ label, active, count, onClick, depth = 0 }: { label: string; acti
 }
 
 export function FilterRail({ tags, className, onNavigate }: { tags: { tag: string; count: number }[]; className?: string; onNavigate?: () => void }) {
-  const { notes, folders, store } = useNotes()
+  const { notes, allNotes, folders, store } = useNotes()
   const [params] = useSearchParams()
   const setFilter = useSetFilter()
   const view = params.get('view')
@@ -70,7 +70,7 @@ export function FilterRail({ tags, className, onNavigate }: { tags: { tag: strin
       <div className="flex flex-col gap-0.5">
         <Row label="All notes" count={live.length} active={!view && !folderId && !tag} onClick={() => go({})} />
         <Row label="Favourites" count={live.filter((n) => n.favourite).length} active={view === 'favourites'} onClick={() => go({ view: 'favourites' })} />
-        <Row label="Trash" count={notes.filter((n) => n.deleted_at).length} active={view === 'trash'} onClick={() => go({ view: 'trash' })} />
+        <Row label="Trash" count={allNotes.filter((n) => n.deleted_at).length} active={view === 'trash'} onClick={() => go({ view: 'trash' })} />
       </div>
       <div>
         <div className="mb-1 flex items-center justify-between px-3"><span className="eyebrow">Folders</span>

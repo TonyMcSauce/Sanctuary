@@ -1,3 +1,4 @@
+import { formatShort } from '@/lib/dates'
 import type { DocJSON, Folder, Note, NotesFilter } from './types'
 
 /** Pull plain text out of a Tiptap document. */
@@ -15,8 +16,11 @@ export function extractPlainText(doc: DocJSON | null | undefined): string {
 
 export const isBlank = (note: Pick<Note, 'title' | 'plain_text'>) => !note.title.trim() && !note.plain_text.trim()
 
-export const displayTitle = (note: Pick<Note, 'title' | 'plain_text'>) =>
-  note.title.trim() || note.plain_text.split('\n')[0]?.slice(0, 80).trim() || 'Untitled'
+export const displayTitle = (note: Pick<Note, 'title' | 'plain_text'> & Partial<Pick<Note, 'kind' | 'entry_date'>>) =>
+  note.title.trim() ||
+  (note.kind === 'journal' && note.entry_date ? `Journal, ${formatShort(note.entry_date)}` : '') ||
+  note.plain_text.split('\n')[0]?.slice(0, 80).trim() ||
+  'Untitled'
 
 export const preview = (note: Pick<Note, 'plain_text'>, length = 140) => {
   const text = note.plain_text.replace(/\s+/g, ' ').trim()

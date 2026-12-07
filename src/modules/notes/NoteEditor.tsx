@@ -85,7 +85,7 @@ export type SaveState = 'saved' | 'saving' | 'conflict'
  * Edits one note. The parent keys this component by note id, so switching notes
  * unmounts it, which flushes any unsaved edit to the correct note first.
  */
-export function NoteEditor({ store, note, readOnly, onSaveState }: { store: NotesStore; note: Note; readOnly: boolean; onSaveState?: (s: SaveState) => void }) {
+export function NoteEditor({ store, note, readOnly, onSaveState, placeholder = 'Start writing…', hideTitle = false }: { store: NotesStore; note: Note; readOnly: boolean; onSaveState?: (s: SaveState) => void; placeholder?: string; hideTitle?: boolean }) {
   const [title, setTitle] = useState(note.title)
   const titleRef = useRef(note.title)
   const startedBlank = useRef(isBlank(note))
@@ -96,7 +96,7 @@ export function NoteEditor({ store, note, readOnly, onSaveState }: { store: Note
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: false }),
-      Placeholder.configure({ placeholder: 'Start writing…' }),
+      Placeholder.configure({ placeholder }),
       TaskList,
       TaskItem.configure({ nested: true }),
       Table.configure({ resizable: false }),
@@ -156,6 +156,7 @@ export function NoteEditor({ store, note, readOnly, onSaveState }: { store: Note
       {!readOnly && editor && <Toolbar editor={editor} />}
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-24 pt-5 md:px-10">
         <div className="mx-auto max-w-[44rem]">
+          {!hideTitle && (
           <input
             value={title}
             readOnly={readOnly}
@@ -175,6 +176,7 @@ export function NoteEditor({ store, note, readOnly, onSaveState }: { store: Note
             }}
             className="display mb-3 w-full bg-transparent text-[1.9rem] leading-tight outline-none placeholder:text-ink-3"
           />
+          )}
           <EditorContent editor={editor} />
         </div>
       </div>
