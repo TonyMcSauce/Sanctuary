@@ -124,7 +124,7 @@ export function NoteEditor({ store, note, readOnly, onSaveState }: { store: Note
       clearTimeout(clear)
       pendingDiscard.delete(note.id)
     }
-    const saver = new NoteSaver(store, note.id, note.content_rev, (r: SaveResult) => {
+    const saver = new NoteSaver(store, note.id, note.edit_id, (r: SaveResult) => {
       onSaveStateRef.current?.(r.status === 'conflict' ? 'conflict' : 'saved')
     })
     saverRef.current = saver
@@ -147,7 +147,7 @@ export function NoteEditor({ store, note, readOnly, onSaveState }: { store: Note
       })
       saverRef.current = null
     }
-    // The saver is bound to this note id and revision for the life of the component.
+    // The saver is bound to this note id and edit id for the life of the component.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, note.id])
 

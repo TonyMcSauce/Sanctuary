@@ -14,6 +14,8 @@ export interface Note extends BaseRecord {
   pinned: boolean
   /** Counts content edits only. Favouriting, tagging or moving a note does not change it, so those never cause a save conflict. */
   content_rev: number
+  /** Local only, never sent to the cloud. Changes whenever the text changes on this device or arrives from the cloud, so an open editor can tell its copy is stale even when revision numbers happen to match. */
+  edit_id: string
   /** Set when a note is deleted for good. The row stays (emptied) so the deletion can reach other devices. Never shown. */
   purged_at: string | null
   /** The content revision the cloud last confirmed for this note. 0 means it has never been uploaded. */

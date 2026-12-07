@@ -4,7 +4,7 @@ import type { NotesStore, SaveResult } from './store'
 /**
  * Debounced, flush-able saving for ONE note. The note id is fixed when the saver is
  * created, so a late timer can never write one note's text into another note.
- * Saves are chained so each one uses the revision returned by the one before it.
+ * Saves are chained so each one uses the edit id returned by the one before it.
  */
 export class NoteSaver {
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -15,7 +15,7 @@ export class NoteSaver {
   constructor(
     private readonly store: NotesStore,
     readonly noteId: string,
-    private rev: number,
+    private editId: string,
     private readonly onResult: (result: SaveResult) => void,
     private readonly delay = 700,
   ) {}
@@ -42,8 +42,8 @@ export class NoteSaver {
       const snapshot = this.latest
       this.dirty = false
       this.chain = this.chain.then(async () => {
-        const result = await this.store.saveContent(this.noteId, snapshot, this.rev)
-        if (result.status === 'saved') this.rev = result.note.content_rev
+        const result = await this.store.saveContent(this.noteId, snapshot, this.editId)
+        if (result.status === 'saved') this.editId = result.note.edit_id
         this.onResult(result)
       })
     }

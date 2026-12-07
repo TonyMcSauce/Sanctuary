@@ -35,8 +35,8 @@ export class NotesStore {
   private queue: Promise<unknown> = Promise.resolve()
   private db: IDBDatabase | null = null
   private channel: BroadcastChannel | null = null
-  /** Last seen content revision per note, to tell when another tab edited the text. */
-  private known = new Map<string, number>()
+  /** Last seen edit id per note, to tell when another tab or the cloud changed the text. */
+  private known = new Map<string, string>()
   private disposed = false
   /** Called after every local write so the sync engine can schedule an upload. */
   onLocalWrite: (() => void) | null = null
@@ -76,7 +76,11 @@ export class NotesStore {
   }
 
   /** Re-read everything from disk. The sync engine calls this after it changes records. */
-  refresh = () => this.reload(true)
+  refresh = async () => {
+    await this.reload(true)
+    // Other tabs share this database, so tell them to look again too.
+    this.channel?.postMessage('changed')
+  }
 
   get database() {
     return this.db
@@ -88,9 +92,9 @@ export class NotesStore {
     const notes = allNotes.filter((n) => !n.purged_at)
     const remoteRev = { ...this.snapshot.remoteRev }
     for (const n of allNotes) {
-      const knownRev = this.known.get(n.id)
-      if (fromOtherTab && knownRev !== undefined && knownRev !== n.content_rev) remoteRev[n.id] = (remoteRev[n.id] ?? 0) + 1
-      this.known.set(n.id, n.content_rev)
+      const knownEdit = this.known.get(n.id)
+      if (fromOtherTab && knownEdit !== undefined && knownEdit !== n.edit_id) remoteRev[n.id] = (remoteRev[n.id] ?? 0) + 1
+      this.known.set(n.id, n.edit_id)
     }
     this.set({ ready: true, error: null, notes, folders, remoteRev })
   }
@@ -116,7 +120,7 @@ export class NotesStore {
   }
 
   private applyNote(note: Note) {
-    this.known.set(note.id, note.content_rev)
+    this.known.set(note.id, note.edit_id)
     this.set({ notes: this.upsertLocal(this.snapshot.notes, note) })
   }
   private applyFolder(folder: Folder) {
@@ -132,7 +136,7 @@ export class NotesStore {
       const stamp = now()
       const note: Note = {
         id: newId(), owner_id: this.uid, version: 1, created_at: stamp, updated_at: stamp, deleted_at: null,
-        title: '', content: null, plain_text: '', folder_id: null, tags: [], favourite: false, pinned: false, content_rev: 1, purged_at: null, synced_rev: 0, ...init,
+        title: '', content: null, plain_text: '', folder_id: null, tags: [], favourite: false, pinned: false, content_rev: 1, purged_at: null, synced_rev: 0, edit_id: newId(), ...init,
       }
       await putRecord(this.requireDb(), 'notes', note)
       this.applyNote(note)
@@ -142,26 +146,26 @@ export class NotesStore {
   }
 
   /**
-   * Save an edit from the editor. `baseRev` is the content revision the editor last saw.
+   * Save an edit from the editor. `baseEdit` is the edit id the editor last saw.
    * If the text has moved on (another tab saved it), the edit is kept as a
    * separate "Conflicted copy" so nothing is ever silently lost.
    */
-  saveContent(id: string, patch: ContentPatch, baseRev: number): Promise<SaveResult> {
+  saveContent(id: string, patch: ContentPatch, baseEdit: string): Promise<SaveResult> {
     return this.enqueue(async () => {
       const db = this.requireDb()
       let conflictCopy: Note | null = null
       const written = await modifyRecord<Note>(db, 'notes', id, (current) => {
         if (!current) return null
-        if (current.content_rev !== baseRev) {
+        if (current.edit_id !== baseEdit) {
           const stamp = now()
           conflictCopy = {
-            ...current, id: newId(), version: 1, content_rev: 1, purged_at: null, synced_rev: 0, created_at: stamp, updated_at: stamp, deleted_at: null, pinned: false,
+            ...current, id: newId(), edit_id: newId(), version: 1, content_rev: 1, purged_at: null, synced_rev: 0, created_at: stamp, updated_at: stamp, deleted_at: null, pinned: false,
             title: `${patch.title.trim() || 'Untitled'} (Conflicted copy)`,
             content: patch.content, plain_text: extractPlainText(patch.content),
           }
           return null
         }
-        return { ...current, title: patch.title, content: patch.content, plain_text: extractPlainText(patch.content), version: current.version + 1, content_rev: current.content_rev + 1, updated_at: now() }
+        return { ...current, title: patch.title, content: patch.content, plain_text: extractPlainText(patch.content), version: current.version + 1, content_rev: current.content_rev + 1, edit_id: newId(), updated_at: now() }
       })
       if (conflictCopy) {
         await putRecord(db, 'notes', conflictCopy)
@@ -225,11 +229,11 @@ export class NotesStore {
     const stamp = now()
     const written = await modifyRecord<Note>(db, 'notes', id, (n) =>
       n && only(n)
-        ? { ...n, title: '', content: null, plain_text: '', tags: [], favourite: false, pinned: false, purged_at: stamp, deleted_at: n.deleted_at ?? stamp, version: n.version + 1, content_rev: n.content_rev + 1, updated_at: stamp }
+        ? { ...n, title: '', content: null, plain_text: '', tags: [], favourite: false, pinned: false, purged_at: stamp, deleted_at: n.deleted_at ?? stamp, version: n.version + 1, content_rev: n.content_rev + 1, edit_id: newId(), updated_at: stamp }
         : null,
     )
     if (written) {
-      this.known.set(id, written.content_rev)
+      this.known.set(id, written.edit_id)
       this.set({ notes: this.snapshot.notes.filter((n) => n.id !== id) })
       return true
     }

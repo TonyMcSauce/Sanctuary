@@ -21,7 +21,7 @@ afterEach(async () => {
 describe('saving notes', () => {
   it('saves content, bumps version and derives plain text', async () => {
     const n = await store.createNote()
-    const res = await store.saveContent(n.id, { title: 'Hi', content: doc('Body text') }, n.content_rev)
+    const res = await store.saveContent(n.id, { title: 'Hi', content: doc('Body text') }, n.edit_id)
     expect(res.status).toBe('saved')
     const saved = store.getNote(n.id)!
     expect(saved.version).toBe(2)
@@ -31,8 +31,8 @@ describe('saving notes', () => {
 
   it('keeps an edit made on a stale copy as a Conflicted copy instead of overwriting', async () => {
     const n = await store.createNote()
-    await store.saveContent(n.id, { title: 'Original', content: doc('from tab 2') }, 1) // other tab saved: revision 2
-    const res = await store.saveContent(n.id, { title: 'Mine', content: doc('from tab 1') }, 1) // stale
+    await store.saveContent(n.id, { title: 'Original', content: doc('from tab 2') }, n.edit_id) // other tab saved
+    const res = await store.saveContent(n.id, { title: 'Mine', content: doc('from tab 1') }, n.edit_id) // stale
     expect(res.status).toBe('conflict')
     expect(store.getNote(n.id)!.plain_text).toContain('from tab 2')
     const copies = store.getSnapshot().notes.filter((x) => x.title.includes('Conflicted copy'))
@@ -44,8 +44,8 @@ describe('saving notes', () => {
     const a = await store.createNote()
     const b = await store.createNote()
     await Promise.all([
-      store.saveContent(a.id, { title: 'A', content: doc('alpha') }, a.version),
-      store.saveContent(b.id, { title: 'B', content: doc('beta') }, b.version),
+      store.saveContent(a.id, { title: 'A', content: doc('alpha') }, a.edit_id),
+      store.saveContent(b.id, { title: 'B', content: doc('beta') }, b.edit_id),
     ])
     expect(store.getNote(a.id)!.plain_text).toBe('alpha')
     expect(store.getNote(b.id)!.plain_text).toBe('beta')
@@ -56,14 +56,14 @@ describe('saving notes', () => {
     await store.setFavourite(n.id, true)
     await store.addTag(n.id, 'x')
     await store.moveNote(n.id, null)
-    const res = await store.saveContent(n.id, { title: 'still mine', content: doc('typed after') }, n.content_rev)
+    const res = await store.saveContent(n.id, { title: 'still mine', content: doc('typed after') }, n.edit_id)
     expect(res.status).toBe('saved')
     expect(store.getSnapshot().notes.some((x) => x.title.includes('Conflicted'))).toBe(false)
   })
 
   it('metadata changes do not lose content', async () => {
     const n = await store.createNote()
-    await store.saveContent(n.id, { title: 'T', content: doc('keep') }, 1)
+    await store.saveContent(n.id, { title: 'T', content: doc('keep') }, n.edit_id)
     await store.setFavourite(n.id, true)
     await store.addTag(n.id, '#Work Stuff')
     const after = store.getNote(n.id)!
@@ -77,7 +77,7 @@ describe('discard and trash', () => {
   it('discards a never-used note but never one with content', async () => {
     const blank = await store.createNote()
     const used = await store.createNote()
-    await store.saveContent(used.id, { title: 'x', content: doc('y') }, 1)
+    await store.saveContent(used.id, { title: 'x', content: doc('y') }, used.edit_id)
     expect(await store.discardIfBlank(blank.id)).toBe(true)
     expect(await store.discardIfBlank(used.id)).toBe(false)
     expect(store.getNote(used.id)).toBeDefined()

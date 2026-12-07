@@ -2,7 +2,7 @@ import { getAllRecords, getMeta, getOutbox, getRecord, setMeta, syncTransaction,
 import { MAX_PUSH_ITEMS, META_KEYS, type FolderWire, type NoteMeta, type NoteWire, type PullResponse, type PushResponse, type WithSeq } from './protocol'
 
 /** Local record shapes the engine reads. Kept structural so this file does not depend on the Notes module. */
-type LocalNote = NoteWire & { owner_id: string; synced_rev: number; synced_meta?: NoteMeta }
+type LocalNote = NoteWire & { owner_id: string; synced_rev: number; synced_meta?: NoteMeta; edit_id: string }
 type LocalFolder = FolderWire & { owner_id: string }
 
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'unavailable' | 'error'
@@ -31,6 +31,8 @@ export interface SyncOptions {
 class Unavailable extends Error {}
 class AuthFailed extends Error {}
 
+/** Keeps one upload well under the server's 6 MB request limit. */
+const MAX_PUSH_BYTES = 2_500_000
 const CURSOR = 'cursor'
 const LAST_SYNC = 'last_sync_at'
 
@@ -92,11 +94,13 @@ export class SyncEngine {
     const trigger = () => this.schedule(500)
     const onVisible = () => document.visibilityState === 'visible' && trigger()
     window.addEventListener('online', trigger)
-    window.addEventListener('offline', () => this.set({ status: 'offline' }))
+    const onOffline = () => this.set({ status: 'offline' })
+    window.addEventListener('offline', onOffline)
     document.addEventListener('visibilitychange', onVisible)
     this.interval = setInterval(() => this.schedule(0), 60_000)
     this.cleanup.push(() => {
       window.removeEventListener('online', trigger)
+      window.removeEventListener('offline', onOffline)
       document.removeEventListener('visibilitychange', onVisible)
     })
     void this.loadMeta().then(() => this.schedule(300))
@@ -206,11 +210,16 @@ export class SyncEngine {
       const entries = (await getOutbox(db)).filter((e) => !this.refused.has(e.key)).sort((a, b) => a.n - b.n)
       if (entries.length === 0) break
       const batch = { notes: [] as { entry: OutboxEntry; record: LocalNote }[], folders: [] as { entry: OutboxEntry; record: LocalFolder }[] }
+      let bytes = 0
       for (const entry of entries) {
-        if (batch.notes.length >= MAX_PUSH_ITEMS || batch.folders.length >= MAX_PUSH_ITEMS) break
+        if (batch.notes.length >= MAX_PUSH_ITEMS || batch.folders.length >= MAX_PUSH_ITEMS || bytes > MAX_PUSH_BYTES) break
         if (entry.store === 'notes') {
           const record = await getRecord<LocalNote>(db, 'notes', entry.id)
-          if (record) batch.notes.push({ entry, record })
+          if (record) {
+            bytes += JSON.stringify(record.content ?? '').length + record.plain_text.length + record.title.length
+            if (batch.notes.length > 0 && bytes > MAX_PUSH_BYTES) break
+            batch.notes.push({ entry, record })
+          }
           else await syncTransaction(db, 'notes', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
         } else {
           const record = await getRecord<LocalFolder>(db, 'folders', entry.id)
@@ -256,29 +265,33 @@ export class SyncEngine {
 
   private async applyPushed(db: IDBDatabase, sent: { entry: OutboxEntry; record: LocalNote }, status: 'ok' | 'conflict', server: NoteWire) {
     const sentRev = sent.record.content_rev
-    const copyId = (this.o.newId ?? (() => crypto.randomUUID()))()
+    const newId = this.o.newId ?? (() => crypto.randomUUID())
+    const copyId = newId()
+    const freshEdit = newId()
     const stamp = (this.o.now ?? (() => new Date().toISOString()))()
     await syncTransaction<LocalNote>(db, 'notes', sent.record.id, (current, entry) => {
       if (!current) return { clearOutbox: entry?.n === sent.entry.n }
       const wroteSince = !!entry && entry.n !== sent.entry.n
       const editedSince = current.content_rev !== sentRev
-      const adoptContent = { title: server.title, content: server.content, plain_text: server.plain_text, content_rev: server.content_rev, synced_rev: server.content_rev, synced_meta: pickMeta(sent.record) }
+      // The text only counts as changed here if the cloud's revision is not the one we sent.
+      const editId = server.content_rev === sentRev ? current.edit_id : freshEdit
+      const adoptContent = { title: server.title, content: server.content, plain_text: server.plain_text, content_rev: server.content_rev, synced_rev: server.content_rev, synced_meta: pickMeta(sent.record), edit_id: editId }
       const confirmed = pickMeta(server)
 
       if (status === 'conflict') {
-        if (server.purged_at) return { record: { ...current, ...server, owner_id: current.owner_id, synced_rev: server.content_rev, synced_meta: confirmed }, clearOutbox: true }
+        if (server.purged_at) return { record: { ...current, ...server, owner_id: current.owner_id, synced_rev: server.content_rev, synced_meta: confirmed, edit_id: freshEdit }, clearOutbox: true }
         // Keep what this device wrote as its own note, and take the cloud text for the original.
         const copy: LocalNote = {
-          ...current, id: copyId, version: 1, content_rev: 1, synced_rev: 0, purged_at: null, deleted_at: null, pinned: false,
+          ...current, id: copyId, edit_id: newId(), version: 1, content_rev: 1, synced_rev: 0, purged_at: null, deleted_at: null, pinned: false,
           created_at: stamp, updated_at: stamp, title: `${current.title.trim() || 'Untitled'} (Conflicted copy)`,
         }
         return {
-          record: { ...current, ...server, owner_id: current.owner_id, synced_rev: server.content_rev, synced_meta: confirmed },
+          record: { ...current, ...server, owner_id: current.owner_id, synced_rev: server.content_rev, synced_meta: confirmed, edit_id: freshEdit },
           clearOutbox: true,
           extra: [{ store: 'notes', record: copy as never, queue: true }],
         }
       }
-      if (!editedSince && !wroteSince) return { record: { ...current, ...server, owner_id: current.owner_id, synced_rev: server.content_rev, synced_meta: confirmed }, clearOutbox: true }
+      if (!editedSince && !wroteSince) return { record: { ...current, ...server, owner_id: current.owner_id, synced_rev: server.content_rev, synced_meta: confirmed, edit_id: editId }, clearOutbox: true }
       if (!editedSince) return { record: { ...current, ...adoptContent } }
       if (server.content_rev === sentRev) return { record: { ...current, synced_rev: sentRev, synced_meta: pickMeta(sent.record) } }
       return {}
@@ -309,7 +322,8 @@ export class SyncEngine {
       if (!current && server.purged_at) return {}
       if (current && current.synced_rev === server.content_rev && current.updated_at === server.updated_at && current.deleted_at === server.deleted_at && current.purged_at === server.purged_at) return {}
       wrote = true
-      return { record: { ...server, owner_id: this.o.uid, synced_rev: server.content_rev, synced_meta: pickMeta(server) } }
+      const sameText = !!current && current.synced_rev === server.content_rev
+      return { record: { ...server, owner_id: this.o.uid, synced_rev: server.content_rev, synced_meta: pickMeta(server), edit_id: sameText ? current.edit_id : (this.o.newId ?? (() => crypto.randomUUID()))() } }
     })
     return wrote
   }

@@ -35,8 +35,8 @@ MIGRATIONS[2] = (db, tx) => {
     request.onsuccess = () => {
       const cursor = request.result
       if (!cursor) return
-      const record = cursor.value as { id: string; purged_at?: unknown; synced_rev?: unknown }
-      cursor.update({ ...record, purged_at: record.purged_at ?? null, synced_rev: record.synced_rev ?? 0 })
+      const record = cursor.value as { id: string; purged_at?: unknown; synced_rev?: unknown; edit_id?: unknown }
+      cursor.update(store === 'notes' ? { ...record, purged_at: record.purged_at ?? null, synced_rev: record.synced_rev ?? 0, edit_id: record.edit_id ?? crypto.randomUUID() } : record)
       outbox.put({ key: `${store}:${record.id}`, store, id: record.id, n: n++ })
       cursor.continue()
     }

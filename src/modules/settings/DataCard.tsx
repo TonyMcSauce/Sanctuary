@@ -34,6 +34,11 @@ export function DataCard() {
 
   const removeLocal = async () => {
     if (!user || !safeToRemove) return
+    // Look again right now rather than trusting what was on screen.
+    if ((await sync.engine.pendingCount()) > 0) {
+      setMessage('New changes are still waiting to upload. Please wait for sync to finish.')
+      return
+    }
     if (!window.confirm('Remove all notes from this device? They stay safe in your account and will download again when you sign in. This cannot be undone on this device.')) return
     setRemoving(true)
     try {

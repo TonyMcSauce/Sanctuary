@@ -24,10 +24,10 @@ describe('NoteSaver', () => {
   it('switching from note A to B inside the debounce window still saves A to A and B to B', async () => {
     const a = await store.createNote()
     const b = await store.createNote()
-    const saverA = new NoteSaver(store, a.id, a.content_rev, () => {})
+    const saverA = new NoteSaver(store, a.id, a.edit_id, () => {})
     saverA.update('A title', doc('alpha'))
     await saverA.flush() // what unmount does when the editor is keyed to another note
-    const saverB = new NoteSaver(store, b.id, b.content_rev, () => {})
+    const saverB = new NoteSaver(store, b.id, b.edit_id, () => {})
     saverB.update('B title', doc('beta'))
     await saverB.flush()
     expect(store.getNote(a.id)).toMatchObject({ title: 'A title', plain_text: 'alpha' })
@@ -37,7 +37,7 @@ describe('NoteSaver', () => {
   it('a pending timer fires once and writes to its own note only', async () => {
     const a = await store.createNote()
     const b = await store.createNote()
-    const saver = new NoteSaver(store, a.id, a.content_rev, () => {}, 100)
+    const saver = new NoteSaver(store, a.id, a.edit_id, () => {}, 100)
     saver.update('t', doc('only A'))
     await vi.advanceTimersByTimeAsync(150)
     await saver.flush()
@@ -48,7 +48,7 @@ describe('NoteSaver', () => {
   it('rapid consecutive saves chain versions without false conflicts', async () => {
     const n = await store.createNote()
     const results: string[] = []
-    const saver = new NoteSaver(store, n.id, n.content_rev, (r) => results.push(r.status), 10)
+    const saver = new NoteSaver(store, n.id, n.edit_id, (r) => results.push(r.status), 10)
     saver.update('1', doc('one'))
     const first = saver.flush()
     saver.update('2', doc('two'))

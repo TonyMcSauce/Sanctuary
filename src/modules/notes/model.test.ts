@@ -5,7 +5,7 @@ import { emptyFilter, type Folder, type Note } from './types'
 const base = { owner_id: 'u', version: 1, created_at: '2026-01-01T00:00:00.000Z', deleted_at: null }
 const note = (o: Partial<Note> & { id: string }): Note => ({
   ...base, updated_at: '2026-01-01T00:00:00.000Z', title: '', content: null, plain_text: '',
-  folder_id: null, tags: [], favourite: false, pinned: false, content_rev: 1, purged_at: null, synced_rev: 0, ...o,
+  folder_id: null, tags: [], favourite: false, pinned: false, content_rev: 1, purged_at: null, synced_rev: 0, edit_id: 'e', ...o,
 })
 const folder = (id: string, parent_id: string | null, name = id): Folder => ({ ...base, updated_at: base.created_at, id, name, parent_id })
 

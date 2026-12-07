@@ -53,7 +53,7 @@ describe('two devices, one account', () => {
     const phone = await device('phone')
     const laptop = await device('laptop')
     const n = await phone.store.createNote({ title: 'Hello' })
-    await phone.store.saveContent(n.id, { title: 'Hello', content: doc('from phone') }, n.content_rev)
+    await phone.store.saveContent(n.id, { title: 'Hello', content: doc('from phone') }, n.edit_id)
     await phone.sync()
     await laptop.sync()
     expect(laptop.store.getNote(n.id)).toMatchObject({ title: 'Hello', plain_text: 'from phone' })
@@ -64,12 +64,12 @@ describe('two devices, one account', () => {
     const phone = await device('phone')
     const laptop = await device('laptop')
     const n = await phone.store.createNote({ title: 'Shared' })
-    await phone.store.saveContent(n.id, { title: 'Shared', content: doc('start') }, 1)
+    await phone.store.saveContent(n.id, { title: 'Shared', content: doc('start') }, n.edit_id)
     await phone.sync(); await laptop.sync()
     const laptopNote = laptop.store.getNote(n.id)!
     // both edit while apart
-    await phone.store.saveContent(n.id, { title: 'Shared', content: doc('phone edit') }, phone.store.getNote(n.id)!.content_rev)
-    await laptop.store.saveContent(n.id, { title: 'Shared', content: doc('laptop edit') }, laptopNote.content_rev)
+    await phone.store.saveContent(n.id, { title: 'Shared', content: doc('phone edit') }, phone.store.getNote(n.id)!.edit_id)
+    await laptop.store.saveContent(n.id, { title: 'Shared', content: doc('laptop edit') }, laptopNote.edit_id)
     await phone.sync()
     await laptop.sync()
     const texts = laptop.store.getSnapshot().notes.map((x) => x.plain_text).sort()
@@ -79,14 +79,48 @@ describe('two devices, one account', () => {
     expect(phone.store.getSnapshot().notes.map((x) => x.plain_text).sort()).toEqual(['laptop edit', 'phone edit'])
   })
 
+  it('an editor holding the old text cannot overwrite the cloud text after a conflict, even if revision numbers match', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const n = await phone.store.createNote({ title: 'Shared' })
+    await phone.store.saveContent(n.id, { title: 'Shared', content: doc('start') }, n.edit_id)
+    await phone.sync(); await laptop.sync()
+    const laptopOpen = laptop.store.getNote(n.id)! // what the laptop editor is holding
+    await phone.store.saveContent(n.id, { title: 'Shared', content: doc('phone edit') }, phone.store.getNote(n.id)!.edit_id)
+    await laptop.store.saveContent(n.id, { title: 'Shared', content: doc('laptop edit') }, laptopOpen.edit_id)
+    const heldByEditor = laptop.store.getNote(n.id)!.edit_id
+    const before = laptop.store.getSnapshot().remoteRev[n.id] ?? 0
+    await phone.sync(); await laptop.sync()
+    // the open editor must be told to reload...
+    expect(laptop.store.getSnapshot().remoteRev[n.id] ?? 0).toBeGreaterThan(before)
+    // ...and if it saves anyway with what it held, that must not replace the phone's text
+    const res = await laptop.store.saveContent(n.id, { title: 'Shared', content: doc('laptop typed more') }, heldByEditor)
+    expect(res.status).toBe('conflict')
+    await laptop.sync(); await phone.sync(); await laptop.sync()
+    for (const d of [phone, laptop]) expect(d.store.getSnapshot().notes.map((x) => x.plain_text)).toContain('phone edit')
+  })
+
+  it('a change pulled in by one tab refreshes the other tab on the same device', async () => {
+    const phone = await device('phone')
+    const tabOne = await device('laptop')
+    const tabTwo = new NotesStore('user-a', 'laptop')
+    opened.push(tabTwo)
+    await tabTwo.init()
+    const n = await phone.store.createNote({ title: 'From phone' })
+    await phone.sync()
+    await tabOne.sync()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(tabTwo.getNote(n.id)?.title).toBe('From phone')
+  })
+
   it('favouriting on one device while editing on another needs no conflict', async () => {
     const phone = await device('phone')
     const laptop = await device('laptop')
     const n = await phone.store.createNote({ title: 'T' })
-    await phone.store.saveContent(n.id, { title: 'T', content: doc('v1') }, 1)
+    await phone.store.saveContent(n.id, { title: 'T', content: doc('v1') }, n.edit_id)
     await phone.sync(); await laptop.sync()
     await phone.store.setFavourite(n.id, true)
-    await laptop.store.saveContent(n.id, { title: 'T', content: doc('v2') }, laptop.store.getNote(n.id)!.content_rev)
+    await laptop.store.saveContent(n.id, { title: 'T', content: doc('v2') }, laptop.store.getNote(n.id)!.edit_id)
     await phone.sync(); await laptop.sync(); await phone.sync()
     for (const d of [phone, laptop]) {
       const notes = d.store.getSnapshot().notes
@@ -99,7 +133,7 @@ describe('two devices, one account', () => {
     const phone = await device('phone')
     const laptop = await device('laptop')
     const n = await phone.store.createNote({ title: 'Doomed' })
-    await phone.store.saveContent(n.id, { title: 'Doomed', content: doc('x') }, 1)
+    await phone.store.saveContent(n.id, { title: 'Doomed', content: doc('x') }, n.edit_id)
     await phone.sync(); await laptop.sync()
     expect(laptop.store.getNote(n.id)).toBeDefined()
     await phone.store.trashNote(n.id)

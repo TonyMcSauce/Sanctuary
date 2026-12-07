@@ -59,6 +59,6 @@ export async function deleteDatabase(name: string): Promise<void> {
     const request = indexedDB.deleteDatabase(name)
     request.onsuccess = () => resolve()
     request.onerror = () => reject(request.error)
-    request.onblocked = () => reject(new Error('Close other Sanctuary tabs, then try again.'))
+    // `blocked` is only a notice: other tabs are still closing their connections and the delete will finish.
   })
 }
