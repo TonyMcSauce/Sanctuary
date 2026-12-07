@@ -1,4 +1,3 @@
-import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { displayTitle, preview } from '@/modules/notes/model'
@@ -13,17 +12,6 @@ import { useUser } from '@/app/AuthProvider'
 import { Button, Card, CardHeader, EmptyState } from '@/ui'
 import { BellIcon, ChartIcon, CheckIcon, CloudIcon, JournalIcon, NotesIcon, PinIcon, SparkIcon, TasksIcon } from '@/ui/icons'
 import { firstNameFor, formatLongDate, greetingFor } from './greeting'
-
-const container = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } }
-const item = { hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] as const } } }
-
-function Cell({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <motion.div variants={item} className={className}>
-      {children}
-    </motion.div>
-  )
-}
 
 function textToDoc(text: string): DocJSON {
   return {
@@ -61,7 +49,7 @@ function QuickNote() {
         placeholder="Capture a thought the moment it arrives"
         aria-label="Quick note"
         rows={4}
-        className="hairline w-full resize-none rounded-xl bg-transparent p-4 text-[0.95rem] outline-none focus:border-[var(--accent-line)]"
+        className="hairline w-full resize-none rounded-xl bg-[var(--surface)] p-4 font-[family-name:var(--font-prose)] text-[1.02rem] leading-relaxed outline-none focus:border-[var(--accent-line)]"
       />
       <div className="mt-3 flex items-center justify-between">
         <span className="text-[0.82rem] text-ok" role="status">{saved ? 'Saved to your notes.' : ''}</span>
@@ -86,10 +74,10 @@ function NoteLinks({ pinned }: { pinned: boolean }) {
       <EmptyState compact icon={<NotesIcon />} title="Your notes will live here" body="The notes you touched last will be one tap away." />
     )
   return (
-    <ul className="flex flex-col">
+    <ul className="divide-y divide-[var(--line)]">
       {list.map((n) => (
         <li key={n.id}>
-          <button onClick={() => navigate(`/notes/${n.id}`)} className="block w-full rounded-lg px-2 py-2.5 text-left hover:bg-[var(--line)]">
+          <button onClick={() => navigate(`/notes/${n.id}`)} className="block w-full py-2.5 text-left hover:text-accent">
             <span className="block truncate font-medium">{displayTitle(n)}</span>
             {preview(n, 90) && <span className="block truncate text-[0.82rem] text-ink-2">{preview(n, 90)}</span>}
           </button>
@@ -99,32 +87,40 @@ function NoteLinks({ pinned }: { pinned: boolean }) {
   )
 }
 
-function TaskLines({ tasks, empty, showDue }: { tasks: Task[]; empty: React.ReactNode; showDue?: boolean }) {
+function TaskLines({ tasks, empty, today, compact }: { tasks: Task[]; empty: React.ReactNode; today: string; compact?: boolean }) {
   const { store } = useTasks()
   if (tasks.length === 0) return <>{empty}</>
   return (
-    <ul className="flex flex-col gap-1">
-      {tasks.slice(0, 5).map((t) => (
-        <li key={t.id} className="flex items-center gap-3 rounded-lg px-1 py-1.5">
-          <button
-            aria-label={`Mark ${t.title} done`}
-            onClick={() => void store.setCompleted(t.id, true)}
-            className="grid size-5 shrink-0 place-items-center rounded-full border border-[var(--line-strong)] hover:border-accent"
-          />
-          <Link to="/tasks" className="min-w-0 flex-1 truncate text-[0.92rem]">{t.title}</Link>
-          {showDue && <span className="shrink-0 text-[0.78rem] text-ink-3">{formatDue(t.due_date, t.due_time)}</span>}
-        </li>
-      ))}
-      {tasks.length > 5 && <li className="px-1 pt-1 text-[0.8rem] text-ink-3">and {tasks.length - 5} more</li>}
+    <ul className="divide-y divide-[var(--line)]">
+      {tasks.slice(0, 6).map((t) => {
+        const late = !!t.due_date && t.due_date < today
+        return (
+          <li key={t.id} className="flex items-center gap-3 py-2.5">
+            {!compact && (
+              <span className={`w-16 shrink-0 text-[0.82rem] tabular-nums ${late ? 'font-medium text-warn' : 'text-ink-3'}`}>
+                {late ? 'Overdue' : t.due_time ?? 'Any time'}
+              </span>
+            )}
+            <button
+              aria-label={`Mark ${t.title} done`}
+              onClick={() => void store.setCompleted(t.id, true)}
+              className="size-[1.15rem] shrink-0 rounded-md border-[1.5px] border-[var(--line-strong)] hover:border-accent hover:bg-accent-soft"
+            />
+            <Link to="/tasks" className="min-w-0 flex-1 truncate text-[0.95rem]">{t.title}</Link>
+            {compact && <span className="shrink-0 text-[0.8rem] tabular-nums text-ink-3">{formatDue(t.due_date, t.due_time)}</span>}
+          </li>
+        )
+      })}
+      {tasks.length > 6 && <li className="pt-2.5 text-[0.82rem] text-ink-3">and {tasks.length - 6} more</li>}
     </ul>
   )
 }
 
 function Stat({ value, label }: { value: number; label: string }) {
   return (
-    <div className="rounded-xl bg-[var(--line)] px-4 py-3">
-      <div className="display text-[1.8rem] leading-none">{value}</div>
-      <div className="mt-1.5 text-[0.8rem] text-ink-3">{label}</div>
+    <div className="px-5 first:pl-0 last:pr-0">
+      <dd className="display text-[1.9rem]">{value}</dd>
+      <dt className="mt-1 text-[0.82rem] text-ink-3">{label}</dt>
     </div>
   )
 }
@@ -148,72 +144,34 @@ export function HomePage() {
   const noteCount = notes.filter((n) => !n.deleted_at).length
 
   return (
-    <motion.div variants={container} initial="hidden" animate="show">
-      <Cell>
-        <header className="mb-8 flex flex-wrap items-end justify-between gap-4 md:mb-10">
-          <div>
-            <p className="eyebrow">{formatLongDate(now)}</p>
-            <h1 className="display mt-2 text-[2.4rem] leading-[1.08] md:text-[3.2rem]">
-              {greetingFor(now)}
-              {name && <span className="text-ink-2">, {name}</span>}
-            </h1>
-          </div>
-          <SyncBadge />
-        </header>
-      </Cell>
+    <div>
+      <header className="mb-10 flex flex-wrap items-end justify-between gap-4 md:mb-12">
+        <div>
+          <p className="eyebrow">{formatLongDate(now)}</p>
+          <h1 className="display mt-2 text-[2.5rem] md:text-[3.6rem]">
+            {greetingFor(now)}
+            {name ? `, ${name}` : ''}
+          </h1>
+        </div>
+        <SyncBadge />
+      </header>
 
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-        <Cell className="md:col-span-2 xl:col-span-2">
-          <Card className="h-full">
-            <CardHeader icon={<NotesIcon size={18} />} title="Quick note" action={<Link to="/notes" className="text-[0.82rem] font-medium text-accent">Open notes</Link>} />
+      <div className="grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="flex min-w-0 flex-col gap-12">
+          <Card className="!border-t-0 !pt-0">
+            <CardHeader icon={<NotesIcon size={18} />} title="Quick note" action={<Link to="/notes" className="text-[0.86rem] font-medium text-accent">Open notes</Link>} />
             <QuickNote />
           </Card>
-        </Cell>
 
-        <Cell>
-          <Card className="h-full">
-            <CardHeader icon={<CloudIcon size={18} />} title="Sync" action={<SyncBadge />} />
-            <p className="text-[0.92rem] text-ink-2">{syncLabel(sync).detail}</p>
-            <div className="mt-4 flex items-center justify-between rounded-xl bg-[var(--line)] px-4 py-3 text-[0.85rem]">
-              <span className="text-ink-3">Last successful sync</span>
-              <span className="font-medium">{sync.lastSyncAt ? new Date(sync.lastSyncAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not yet'}</span>
-            </div>
+          <Card>
+            <CardHeader icon={<TasksIcon size={18} />} title="Today's tasks" action={<Link to="/tasks" className="text-[0.86rem] font-medium text-accent">Open tasks</Link>} />
+            {overdue > 0 && <p className="mb-1 text-[0.84rem] text-warn">{overdue} overdue</p>}
+            <TaskLines tasks={todays} today={today} empty={<EmptyState compact icon={<CheckIcon />} title="A clear day" body="Tasks you plan for today will gather here." />} />
           </Card>
-        </Cell>
 
-        <Cell>
-          <Card className="h-full">
-            <CardHeader icon={<TasksIcon size={18} />} title="Today's tasks" action={<Link to="/tasks" className="text-[0.82rem] font-medium text-accent">Open tasks</Link>} />
-            {overdue > 0 && <p className="mb-2 text-[0.8rem] text-ink-3">{overdue} overdue</p>}
-            <TaskLines tasks={todays} empty={<EmptyState compact icon={<CheckIcon />} title="A clear day" body="Tasks you plan for today will gather here." />} />
-          </Card>
-        </Cell>
-
-        <Cell>
-          <Card className="h-full">
-            <CardHeader icon={<BellIcon size={18} />} title="Reminders" />
-            <TaskLines tasks={reminders} showDue empty={<EmptyState compact icon={<BellIcon />} title="Nothing on the horizon" body="Tasks with a time in the next day will appear in order." />} />
-          </Card>
-        </Cell>
-
-        <Cell>
-          <Card className="h-full">
-            <CardHeader icon={<PinIcon size={18} />} title="Pinned notes" />
-            <NoteLinks pinned />
-          </Card>
-        </Cell>
-
-        <Cell className="md:col-span-2 xl:col-span-2">
-          <Card className="h-full">
-            <CardHeader icon={<SparkIcon size={18} />} title="Recently edited" />
-            <NoteLinks pinned={false} />
-          </Card>
-        </Cell>
-
-        <Cell>
-          <Card className="h-full">
+          <Card>
             <CardHeader icon={<JournalIcon size={18} />} title="Today's journal" />
-            <p className="text-[0.92rem] text-ink-2">
+            <p className="max-w-[46ch] font-[family-name:var(--font-prose)] text-[1.05rem] leading-relaxed text-ink-2">
               {todayEntries.length > 0
                 ? `You have written ${todayEntries.length === 1 ? 'an entry' : `${todayEntries.length} entries`} today. Thank you for making the time.`
                 : 'A quiet page for how today felt is waiting for you.'}
@@ -222,21 +180,41 @@ export function HomePage() {
               <Button variant="glass" size="sm">{todayEntries.length > 0 ? 'Open today' : "Write today's entry"}</Button>
             </Link>
           </Card>
-        </Cell>
+        </div>
 
-        <Cell className="md:col-span-2 xl:col-span-3">
+        <aside className="flex min-w-0 flex-col gap-10" aria-label="At a glance">
           <Card>
-            <CardHeader icon={<ChartIcon size={18} />} title="Productivity overview" />
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-              <Stat value={doneThisWeek} label="Tasks completed, last 7 days" />
-              <Stat value={openCount} label="Open tasks" />
-              <Stat value={overdue} label="Overdue" />
-              <Stat value={journalDays} label="Journal days, last 7 days" />
-              <Stat value={noteCount} label="Notes" />
-            </div>
+            <CardHeader icon={<BellIcon size={18} />} title="Reminders" />
+            <TaskLines tasks={reminders} today={today} compact empty={<EmptyState compact icon={<BellIcon />} title="Nothing on the horizon" body="Tasks with a time in the next day will appear in order." />} />
           </Card>
-        </Cell>
+          <Card>
+            <CardHeader icon={<PinIcon size={18} />} title="Pinned notes" />
+            <NoteLinks pinned />
+          </Card>
+          <Card>
+            <CardHeader icon={<SparkIcon size={18} />} title="Recently edited" />
+            <NoteLinks pinned={false} />
+          </Card>
+          <Card>
+            <CardHeader icon={<CloudIcon size={18} />} title="Sync" action={<SyncBadge />} />
+            <p className="text-[0.9rem] text-ink-2">{syncLabel(sync).detail}</p>
+            <p className="mt-3 text-[0.84rem] text-ink-3">
+              Last successful sync: {sync.lastSyncAt ? new Date(sync.lastSyncAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'not yet'}
+            </p>
+          </Card>
+        </aside>
       </div>
-    </motion.div>
+
+      <Card className="mt-14">
+        <CardHeader icon={<ChartIcon size={18} />} title="Productivity overview" />
+        <dl className="grid grid-cols-2 gap-y-6 md:flex md:divide-x md:divide-[var(--line)]">
+          <Stat value={doneThisWeek} label="Tasks completed, last 7 days" />
+          <Stat value={openCount} label="Open tasks" />
+          <Stat value={overdue} label="Overdue" />
+          <Stat value={journalDays} label="Journal days, last 7 days" />
+          <Stat value={noteCount} label="Notes" />
+        </dl>
+      </Card>
+    </div>
   )
 }

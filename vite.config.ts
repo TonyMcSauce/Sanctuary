@@ -18,8 +18,8 @@ export default defineConfig({
         name: 'Sanctuary',
         short_name: 'Sanctuary',
         description: 'A private, beautiful home for your notes, tasks, journal and documents.',
-        theme_color: '#0f0f0e',
-        background_color: '#0f0f0e',
+        theme_color: '#0d111c',
+        background_color: '#0d111c',
         display: 'standalone',
         start_url: '/',
         scope: '/',
@@ -31,7 +31,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         navigateFallback: '/index.html',
         // Firebase auth helper routes must always hit the network.
         navigateFallbackDenylist: [/^\/__\//, /^\/api\//],

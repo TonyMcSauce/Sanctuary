@@ -58,12 +58,13 @@ function SidebarLink({ item, collapsed }: { item: NavItem; collapsed: boolean })
         cn(
           'relative flex h-10 items-center gap-3.5 rounded-lg px-3 text-[0.93rem] font-medium transition-colors',
           collapsed && 'justify-center px-0',
-          isActive ? 'bg-[var(--line)] text-ink' : 'text-ink-2 hover:bg-[var(--line)] hover:text-ink',
+          isActive ? 'text-ink font-semibold' : 'text-ink-2 hover:text-ink',
         )
       }
     >
       {({ isActive }) => (
         <>
+          {isActive && <span aria-hidden className="absolute -left-3 top-2 bottom-2 w-[3px] rounded-r-full bg-accent" />}
           <span className={cn('relative z-10', isActive && 'text-accent')}>{item.icon}</span>
           {!collapsed && <span className="relative z-10">{item.label}</span>}
         </>
@@ -270,7 +271,7 @@ function CreateFab() {
         whileTap={{ scale: 0.92 }}
         transition={{ type: 'spring', stiffness: 420, damping: 32 }}
         tabIndex={hidden ? -1 : 0}
-        className={cn('fixed bottom-[calc(5.25rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-full bg-accent text-accent-fg shadow-[0_6px_18px_-4px_rgb(0_0_0/0.35)] md:bottom-8 md:right-8', inNote && 'max-md:hidden')}
+        className={cn('fixed bottom-[calc(5.25rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-2xl bg-accent text-accent-fg shadow-[0_8px_20px_-6px_rgb(0_0_0/0.4)] md:bottom-8 md:right-8', inNote && 'max-md:hidden')}
       >
         <PlusIcon size={26} />
       </motion.button>

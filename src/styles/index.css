@@ -1,5 +1,28 @@
 @import 'tailwindcss';
 
+/* Self-hosted, Latin only, so the fonts are cached for offline use and stay small. */
+@font-face {
+  font-family: 'Schibsted Grotesk Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url('../../node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2') format('woff2-variations');
+}
+@font-face {
+  font-family: 'Literata Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url('../../node_modules/@fontsource-variable/literata/files/literata-latin-wght-normal.woff2') format('woff2-variations');
+}
+@font-face {
+  font-family: 'Literata Variable';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url('../../node_modules/@fontsource-variable/literata/files/literata-latin-wght-italic.woff2') format('woff2-variations');
+}
+
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /* ------------------------------------------------------------------ */
@@ -10,45 +33,45 @@
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --bg: #f6f5f1;
-  --bg-elev: #ffffff;
-  --surface: #ffffff;
-  --surface-strong: #ffffff;
-  --line: rgb(24 22 18 / 0.1);
-  --line-strong: rgb(24 22 18 / 0.18);
-  --ink: #1a1917;
-  --ink-2: #5c5a54;
-  --ink-3: #8d8a82;
-  --danger: #b3382c;
-  --ok: #2c7a56;
-  --warn: #a8691a;
-  --shadow-card: 0 1px 2px rgb(24 22 18 / 0.05);
-  --shadow-float: 0 24px 60px -24px rgb(24 22 18 / 0.35), 0 2px 8px rgb(24 22 18 / 0.08);
-  --nav-bg: rgb(246 245 241 / 0.82);
+  --bg: #e9edf2;
+  --bg-elev: #f7f9fb;
+  --surface: #f7f9fb;
+  --surface-strong: #fbfcfd;
+  --line: rgb(14 21 37 / 0.11);
+  --line-strong: rgb(14 21 37 / 0.2);
+  --ink: #0e1525;
+  --ink-2: #455069;
+  --ink-3: #5b667e;
+  --danger: #b3342b;
+  --ok: #23704c;
+  --warn: #8f5a00;
+  --shadow-card: none;
+  --shadow-float: 0 24px 60px -24px rgb(14 21 37 / 0.4), 0 2px 8px rgb(14 21 37 / 0.08);
+  --nav-bg: rgb(233 237 242 / 0.86);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0f0f0e;
-  --bg-elev: #171716;
-  --surface: #171716;
-  --surface-strong: #1e1e1c;
-  --line: rgb(255 255 255 / 0.08);
-  --line-strong: rgb(255 255 255 / 0.16);
-  --ink: #efeeea;
-  --ink-2: #a3a29c;
-  --ink-3: #74736d;
-  --danger: #f0786b;
-  --ok: #6bcf9f;
-  --warn: #e8b560;
+  --bg: #0d111c;
+  --bg-elev: #141929;
+  --surface: #141929;
+  --surface-strong: #1b2135;
+  --line: rgb(190 205 255 / 0.1);
+  --line-strong: rgb(190 205 255 / 0.2);
+  --ink: #e9ecf4;
+  --ink-2: #9ca6bd;
+  --ink-3: #7c86a0;
+  --danger: #f28b80;
+  --ok: #6fd3a0;
+  --warn: #f2b24d;
   --shadow-card: none;
   --shadow-float: 0 24px 60px -20px rgb(0 0 0 / 0.8), 0 2px 8px rgb(0 0 0 / 0.4);
-  --nav-bg: rgb(15 15 14 / 0.8);
+  --nav-bg: rgb(13 17 28 / 0.84);
 }
 
 /* Accent is set at runtime by ThemeProvider. These are safe defaults. */
 :root {
-  --accent: #b4532a;
+  --accent: #8a5200;
   --accent-fg: #ffffff;
   --accent-soft: color-mix(in oklab, var(--accent) 10%, transparent);
   --accent-line: color-mix(in oklab, var(--accent) 35%, transparent);
@@ -74,9 +97,15 @@
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --shadow-float: var(--shadow-float);
-  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto,
-    'Helvetica Neue', sans-serif;
-  --font-display: 'New York', 'Iowan Old Style', 'Palatino Linotype', 'Source Serif Pro', Georgia, serif;
+  --font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Schibsted Grotesk Variable', ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-prose: 'Literata Variable', 'Iowan Old Style', Georgia, serif;
+  /* One shape language: tight controls, slightly softer panels, generous sheets. */
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.875rem;
+  --radius-3xl: 1.25rem;
 }
 
 @layer base {
@@ -145,15 +174,14 @@
 
   .display {
     font-family: var(--font-display);
-    letter-spacing: -0.02em;
-    font-weight: 500;
+    letter-spacing: -0.035em;
+    font-weight: 700;
+    line-height: 1.05;
   }
 
   .eyebrow {
-    font-size: 0.72rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    font-weight: 600;
+    font-size: 0.86rem;
+    font-weight: 500;
     color: var(--ink-3);
   }
 }
@@ -201,9 +229,11 @@
 .note-editor {
   min-height: 40vh;
   outline: none;
-  font-size: 1.02rem;
-  line-height: 1.7;
+  font-family: var(--font-prose);
+  font-size: 1.06rem;
+  line-height: 1.75;
   color: var(--ink);
+  max-width: 68ch;
 }
 .note-editor > * + * { margin-top: 0.75em; }
 .note-editor p.is-editor-empty:first-child::before {
@@ -213,9 +243,9 @@
   color: var(--ink-3);
   pointer-events: none;
 }
-.note-editor h1 { font-family: var(--font-display); font-size: 1.7rem; line-height: 1.25; margin-top: 1.2em; }
-.note-editor h2 { font-family: var(--font-display); font-size: 1.35rem; line-height: 1.3; margin-top: 1.1em; }
-.note-editor h3 { font-size: 1.1rem; font-weight: 600; margin-top: 1em; }
+.note-editor h1 { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.03em; font-size: 1.7rem; line-height: 1.2; margin-top: 1.2em; }
+.note-editor h2 { font-family: var(--font-display); font-weight: 650; letter-spacing: -0.02em; font-size: 1.35rem; line-height: 1.25; margin-top: 1.1em; }
+.note-editor h3 { font-family: var(--font-display); font-size: 1.1rem; font-weight: 650; margin-top: 1em; }
 .note-editor ul { list-style: disc; padding-left: 1.4rem; }
 .note-editor ol { list-style: decimal; padding-left: 1.4rem; }
 .note-editor li > p { margin: 0; }

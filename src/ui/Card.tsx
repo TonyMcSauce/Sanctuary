@@ -5,9 +5,9 @@ import { cn } from './cn'
 export function Card({ className, children, interactive }: { className?: string; children: ReactNode; interactive?: boolean }) {
   return (
     <motion.section
-      whileHover={interactive ? { y: -2 } : undefined}
-      transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-      className={cn('glass rounded-2xl p-5 md:p-6', className)}
+      whileHover={interactive ? { backgroundColor: 'var(--line)' } : undefined}
+      transition={{ duration: 0.15 }}
+      className={cn('border-t border-[var(--line-strong)] pt-5', className)}
     >
       {children}
     </motion.section>
@@ -23,7 +23,7 @@ export function Pill({ children, tone = 'neutral', className }: { children: Reac
     danger: 'bg-[color-mix(in_oklab,var(--danger)_16%,transparent)] text-danger',
   }
   return (
-    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[0.72rem] font-semibold tracking-wide', tones[tone], className)}>
+    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-[0.76rem] font-medium', tones[tone], className)}>
       {children}
     </span>
   )
@@ -34,17 +34,24 @@ export function CardHeader({ icon, title, action }: { icon?: ReactNode; title: s
     <header className="mb-4 flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5">
         {icon && <span className="text-ink-3">{icon}</span>}
-        <h2 className="text-[0.95rem] font-semibold">{title}</h2>
+        <h2 className="text-[1.02rem] font-bold tracking-[-0.01em]">{title}</h2>
       </div>
       {action}
     </header>
   )
 }
 
-/** A calm, honest empty state. Never fake content. */
+/** A calm, honest empty state. Never fake content. Compact ones sit left, in line with the list they stand in for. */
 export function EmptyState({ icon, title, body, compact }: { icon: ReactNode; title: string; body: string; compact?: boolean }) {
+  if (compact)
+    return (
+      <div className="py-1">
+        <p className="text-[0.95rem] font-medium">{title}</p>
+        <p className="mt-0.5 max-w-[34ch] text-[0.86rem] leading-relaxed text-ink-3">{body}</p>
+      </div>
+    )
   return (
-    <div className={cn('flex flex-col items-center text-center', compact ? 'gap-2 py-4' : 'gap-3 py-8')}>
+    <div className="flex flex-col items-center gap-3 py-8 text-center">
       <span className="text-ink-3">{icon}</span>
       <p className="text-[0.95rem] font-medium">{title}</p>
       <p className="max-w-[26ch] text-[0.85rem] leading-relaxed text-ink-3">{body}</p>
