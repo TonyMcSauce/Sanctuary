@@ -56,3 +56,24 @@ export async function modifyRecord<T extends { id: string }>(
   await done(tx)
   return written
 }
+
+/** Delete a record only if `shouldDelete` approves the stored copy, in one transaction. */
+export async function deleteRecordIf<T>(
+  db: IDBDatabase,
+  store: StoreName,
+  id: string,
+  shouldDelete: (current: T) => boolean,
+): Promise<boolean> {
+  const tx = db.transaction(store, 'readwrite')
+  const objectStore = tx.objectStore(store)
+  let deleted = false
+  const request = objectStore.get(id)
+  request.onsuccess = () => {
+    if (request.result && shouldDelete(request.result as T)) {
+      objectStore.delete(id)
+      deleted = true
+    }
+  }
+  await done(tx)
+  return deleted
+}

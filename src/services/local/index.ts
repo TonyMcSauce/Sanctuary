@@ -9,7 +9,7 @@
  * A deliberate "remove data from this device" option arrives together with sync.
  */
 export { DB_VERSION, closeAllDatabases, databaseName, openUserDatabase } from './db'
-export { modifyRecord, getAllRecords, getRecord, putRecord, deleteRecord } from './repo'
+export { deleteRecordIf, modifyRecord, getAllRecords, getRecord, putRecord, deleteRecord } from './repo'
 export type { StoreName } from './db'
 export { requestPersistentStorage, storageStatus } from './storage'
 export type { StorageStatus } from './storage'
