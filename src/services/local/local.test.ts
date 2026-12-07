@@ -30,6 +30,17 @@ describe('local database', () => {
     expect((await getOutbox(v2)).map((e) => e.key).sort()).toEqual(['folders:f1', 'notes:keep-me'])
   })
 
+  it('upgrades v2 to v3: adds tasks, marks notes as plain notes, and keeps the queue', async () => {
+    const v2 = await openUserDatabase('uid', 2)
+    await putRecord(v2, 'notes', { id: 'n1', title: 'Before tasks existed', purged_at: null, synced_rev: 0, edit_id: 'e' })
+    await closeAllDatabases()
+    const v3 = await openUserDatabase('uid', 3)
+    expect(await getRecord(v3, 'notes', 'n1')).toMatchObject({ title: 'Before tasks existed', kind: 'note', entry_date: null, mood: null })
+    await putRecord(v3, 'tasks', { id: 't1', title: 'First task' })
+    expect(await getRecord(v3, 'tasks', 't1')).toBeDefined()
+    expect((await getOutbox(v3)).map((e) => e.key).sort()).toEqual(['notes:n1', 'tasks:t1'])
+  })
+
   it('records a write and its outbox entry together, coalescing repeats', async () => {
     const db = await openUserDatabase('uid')
     await putRecord(db, 'notes', { id: 'n', v: 1 })

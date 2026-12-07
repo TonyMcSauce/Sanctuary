@@ -5,6 +5,7 @@ import { handleApi } from '../../../worker/handler'
 import { createVerifier } from '../../../worker/auth'
 import { createKeys, createTestDb, PROJECT } from '../../../worker/test-utils'
 import { NotesStore } from '@/modules/notes/store'
+import { TasksStore } from '@/modules/tasks/store'
 import type { DocJSON } from '@/modules/notes/types'
 import { closeAllDatabases } from '@/services/local'
 import { SyncEngine } from './engine'
@@ -15,25 +16,30 @@ let cloud: D1Database
 let keys: Awaited<ReturnType<typeof createKeys>>
 let online = true
 let apiMode: 'api' | 'html' = 'api'
-const opened: NotesStore[] = []
+const opened: (NotesStore | TasksStore)[] = []
 
 async function device(name: string, uid = 'user-a') {
   const store = new NotesStore(uid, name)
-  opened.push(store)
+  const tasks = new TasksStore(uid, name)
+  opened.push(store, tasks)
   await store.init()
+  await tasks.init()
   const verify = createVerifier(PROJECT, async () => keys.publicKey)
   const engine = new SyncEngine({
     uid,
     getDb: () => store.database,
     getToken: async () => keys.sign({ sub: uid }),
-    onChanged: () => store.refresh(),
+    onChanged: async () => {
+      await store.refresh()
+      await tasks.refresh()
+    },
     isOnline: () => online,
     fetchFn: (async (path: string, init: RequestInit) => {
       if (apiMode === 'html') return new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })
       return handleApi(new Request(`https://x.test${path}`, init), cloud, verify)
     }) as typeof fetch,
   })
-  return { store, engine, sync: () => engine.syncNow() }
+  return { store, tasks, engine, sync: () => engine.syncNow() }
 }
 
 beforeEach(async () => {
@@ -46,6 +52,81 @@ afterEach(async () => {
   opened.splice(0).forEach((s) => s.dispose())
   await closeAllDatabases()
   globalThis.indexedDB = new IDBFactory()
+})
+
+describe('tasks and journal across devices', () => {
+  it('a task made on one device appears on the other', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const t = (await phone.tasks.create({ title: 'Call Sam', due_date: '2026-03-05', priority: 2 }))!
+    await phone.sync(); await laptop.sync()
+    expect(laptop.tasks.getTask(t.id)).toMatchObject({ title: 'Call Sam', due_date: '2026-03-05', priority: 2 })
+  })
+
+  it('completing on one device while renaming on another keeps both changes', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const t = (await phone.tasks.create({ title: 'Old name' }))!
+    await phone.sync(); await laptop.sync()
+    await phone.tasks.setCompleted(t.id, true)
+    await laptop.tasks.edit(t.id, { title: 'New name' })
+    await phone.sync(); await laptop.sync(); await phone.sync()
+    for (const d of [phone, laptop]) {
+      const got = d.tasks.getTask(t.id)!
+      expect(got.title).toBe('New name')
+      expect(got.completed_at).not.toBeNull()
+    }
+  })
+
+  it('deleting a task reaches the other device', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const t = (await phone.tasks.create({ title: 'Gone soon' }))!
+    await phone.sync(); await laptop.sync()
+    await phone.tasks.remove(t.id)
+    await phone.sync(); await laptop.sync()
+    expect(laptop.tasks.getTask(t.id)?.deleted_at).toBeTruthy()
+  })
+
+  it('tasks written offline wait in the queue and upload later', async () => {
+    const phone = await device('phone')
+    online = false
+    await phone.tasks.create({ title: 'Offline task' })
+    await phone.sync()
+    expect(await phone.engine.pendingCount()).toBe(1)
+    online = true
+    await phone.sync()
+    expect(await phone.engine.pendingCount()).toBe(0)
+    const laptop = await device('laptop')
+    await laptop.sync()
+    expect(laptop.tasks.getSnapshot().tasks.map((x) => x.title)).toEqual(['Offline task'])
+  })
+
+  it('journal entries sync as notes of kind journal, and stay out of the notes list', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const j = await phone.store.createNote({ kind: 'journal', entry_date: '2026-03-05', mood: 'good', title: 'A good day' })
+    await phone.store.createNote({ title: 'Plain note' })
+    await phone.sync(); await laptop.sync()
+    expect(laptop.store.getSnapshot().journal.map((n) => n.id)).toEqual([j.id])
+    expect(laptop.store.getSnapshot().notes.map((n) => n.title)).toEqual(['Plain note'])
+    expect(laptop.store.getNote(j.id)).toMatchObject({ kind: 'journal', entry_date: '2026-03-05', mood: 'good' })
+  })
+
+  it('changing the mood on one device while editing the text on another needs no conflict', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const j = await phone.store.createNote({ kind: 'journal', entry_date: '2026-03-05', title: 'Day' })
+    await phone.store.saveContent(j.id, { title: 'Day', content: doc('morning') }, j.edit_id)
+    await phone.sync(); await laptop.sync()
+    await phone.store.updateMood(j.id, 'great')
+    await laptop.store.saveContent(j.id, { title: 'Day', content: doc('morning and evening') }, laptop.store.getNote(j.id)!.edit_id)
+    await phone.sync(); await laptop.sync(); await phone.sync()
+    for (const d of [phone, laptop]) {
+      expect(d.store.getSnapshot().journal).toHaveLength(1)
+      expect(d.store.getSnapshot().journal[0]).toMatchObject({ mood: 'great', plain_text: 'morning and evening' })
+    }
+  })
 })
 
 describe('two devices, one account', () => {

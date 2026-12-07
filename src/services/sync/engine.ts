@@ -1,9 +1,10 @@
 import { getAllRecords, getMeta, getOutbox, getRecord, setMeta, syncTransaction, type OutboxEntry } from '@/services/local'
-import { MAX_PUSH_ITEMS, META_KEYS, type FolderWire, type NoteMeta, type NoteWire, type PullResponse, type PushResponse, type WithSeq } from './protocol'
+import { MAX_PUSH_ITEMS, META_KEYS, TASK_FIELD_KEYS, type FolderWire, type NoteMeta, type NoteWire, type PullResponse, type PushResponse, type TaskFields, type TaskWire, type WithSeq } from './protocol'
 
 /** Local record shapes the engine reads. Kept structural so this file does not depend on the Notes module. */
 type LocalNote = NoteWire & { owner_id: string; synced_rev: number; synced_meta?: NoteMeta; edit_id: string }
 type LocalFolder = FolderWire & { owner_id: string }
+type LocalTask = TaskWire & { owner_id: string; synced_fields?: TaskFields }
 
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'unavailable' | 'error'
 
@@ -39,11 +40,12 @@ const LAST_SYNC = 'last_sync_at'
 const toWireNote = (n: LocalNote): NoteWire => ({
   id: n.id, version: n.version, content_rev: n.content_rev, created_at: n.created_at, updated_at: n.updated_at, deleted_at: n.deleted_at,
   purged_at: n.purged_at ?? null, title: n.title, content: n.content, plain_text: n.plain_text, folder_id: n.folder_id, tags: n.tags, favourite: n.favourite, pinned: n.pinned,
+  kind: n.kind ?? 'note', entry_date: n.entry_date ?? null, mood: n.mood ?? null,
 })
 const toWireFolder = (f: LocalFolder): FolderWire => ({
   id: f.id, version: f.version, created_at: f.created_at, updated_at: f.updated_at, deleted_at: f.deleted_at, name: f.name, parent_id: f.parent_id,
 })
-const pickMeta = (n: NoteMeta): NoteMeta => ({ deleted_at: n.deleted_at, purged_at: n.purged_at ?? null, folder_id: n.folder_id, tags: n.tags, favourite: n.favourite, pinned: n.pinned })
+const pickMeta = (n: NoteMeta): NoteMeta => ({ deleted_at: n.deleted_at, purged_at: n.purged_at ?? null, folder_id: n.folder_id, tags: n.tags, favourite: n.favourite, pinned: n.pinned, entry_date: n.entry_date ?? null, mood: n.mood ?? null })
 
 /** Only the organising fields that differ from what the cloud last confirmed. A note never uploaded sends all of them. */
 function metaChanges(n: LocalNote): Partial<NoteMeta> {
@@ -52,6 +54,24 @@ function metaChanges(n: LocalNote): Partial<NoteMeta> {
   if (!base) return now
   const out: Partial<NoteMeta> = {}
   for (const key of META_KEYS) if (JSON.stringify(now[key]) !== JSON.stringify(base[key])) (out as Record<string, unknown>)[key] = now[key]
+  return out
+}
+
+const toWireTask = (t: LocalTask): TaskWire => ({
+  id: t.id, version: t.version, created_at: t.created_at, updated_at: t.updated_at, deleted_at: t.deleted_at, title: t.title, details: t.details,
+  due_date: t.due_date, due_time: t.due_time, priority: t.priority, completed_at: t.completed_at, subtasks: t.subtasks, tags: t.tags,
+})
+const pickFields = (t: TaskFields): TaskFields => ({
+  title: t.title, details: t.details, due_date: t.due_date, due_time: t.due_time, priority: t.priority, completed_at: t.completed_at,
+  subtasks: t.subtasks, tags: t.tags, deleted_at: t.deleted_at,
+})
+/** Only the task fields that differ from what the cloud last confirmed. A task never uploaded sends everything. */
+function taskChanges(t: LocalTask): Partial<TaskFields> {
+  const now = pickFields(t)
+  const base = t.synced_fields
+  if (!base) return now
+  const out: Partial<TaskFields> = {}
+  for (const key of TASK_FIELD_KEYS) if (JSON.stringify(now[key]) !== JSON.stringify(base[key])) (out as Record<string, unknown>)[key] = now[key]
   return out
 }
 
@@ -209,10 +229,10 @@ export class SyncEngine {
     for (let round = 0; round < 200; round++) {
       const entries = (await getOutbox(db)).filter((e) => !this.refused.has(e.key)).sort((a, b) => a.n - b.n)
       if (entries.length === 0) break
-      const batch = { notes: [] as { entry: OutboxEntry; record: LocalNote }[], folders: [] as { entry: OutboxEntry; record: LocalFolder }[] }
+      const batch = { notes: [] as { entry: OutboxEntry; record: LocalNote }[], folders: [] as { entry: OutboxEntry; record: LocalFolder }[], tasks: [] as { entry: OutboxEntry; record: LocalTask }[] }
       let bytes = 0
       for (const entry of entries) {
-        if (batch.notes.length >= MAX_PUSH_ITEMS || batch.folders.length >= MAX_PUSH_ITEMS || bytes > MAX_PUSH_BYTES) break
+        if (batch.notes.length >= MAX_PUSH_ITEMS || batch.folders.length >= MAX_PUSH_ITEMS || batch.tasks.length >= MAX_PUSH_ITEMS || bytes > MAX_PUSH_BYTES) break
         if (entry.store === 'notes') {
           const record = await getRecord<LocalNote>(db, 'notes', entry.id)
           if (record) {
@@ -221,19 +241,24 @@ export class SyncEngine {
             batch.notes.push({ entry, record })
           }
           else await syncTransaction(db, 'notes', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
+        } else if (entry.store === 'tasks') {
+          const record = await getRecord<LocalTask>(db, 'tasks', entry.id)
+          if (record) batch.tasks.push({ entry, record })
+          else await syncTransaction(db, 'tasks', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
         } else {
           const record = await getRecord<LocalFolder>(db, 'folders', entry.id)
           if (record) batch.folders.push({ entry, record })
           else await syncTransaction(db, 'folders', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
         }
       }
-      if (batch.notes.length === 0 && batch.folders.length === 0) continue
+      if (batch.notes.length === 0 && batch.folders.length === 0 && batch.tasks.length === 0) continue
 
       const response = await this.request<PushResponse>('/api/sync/push', {
         method: 'POST',
         body: JSON.stringify({
           notes: batch.notes.map((b) => ({ record: toWireNote(b.record), base_rev: b.record.synced_rev ?? 0, meta: metaChanges(b.record) })),
           folders: batch.folders.map((b) => ({ record: toWireFolder(b.record) })),
+          tasks: batch.tasks.map((b) => ({ record: toWireTask(b.record), fields: taskChanges(b.record) })),
         }),
       })
       for (const sent of batch.folders) {
@@ -247,6 +272,21 @@ export class SyncEngine {
           if (!current) return { clearOutbox: entry?.n === sent.entry.n }
           const unchanged = entry?.n === sent.entry.n
           return unchanged ? { record: { ...current, ...server }, clearOutbox: true } : {}
+        })
+        changed = true
+      }
+      for (const sent of batch.tasks) {
+        const result = (response.tasks ?? []).find((r) => r.id === sent.record.id)
+        if (!result || result.status === 'rejected' || !result.record) {
+          this.refused.add(sent.entry.key)
+          continue
+        }
+        const server = stripSeq(result.record)
+        await syncTransaction<LocalTask>(db, 'tasks', sent.record.id, (current, entry) => {
+          if (!current) return { clearOutbox: entry?.n === sent.entry.n }
+          if (entry?.n === sent.entry.n) return { record: { ...current, ...server, owner_id: current.owner_id, synced_fields: pickFields(server) }, clearOutbox: true }
+          // Changed again while uploading: keep the newer local values, and remember what the cloud accepted from us.
+          return { record: { ...current, synced_fields: pickFields(sent.record) } }
         })
         changed = true
       }
@@ -307,6 +347,7 @@ export class SyncEngine {
       const res = await this.request<PullResponse>(`/api/sync/pull?since=${cursor}&limit=100`)
       for (const f of res.folders) changed = (await this.applyFolder(db, f)) || changed
       for (const n of res.notes) changed = (await this.applyNote(db, n)) || changed
+      for (const t of res.tasks ?? []) changed = (await this.applyTask(db, t)) || changed
       cursor = res.cursor
       await setMeta(db, CURSOR, cursor)
       if (!res.more) break
@@ -324,6 +365,18 @@ export class SyncEngine {
       wrote = true
       const sameText = !!current && current.synced_rev === server.content_rev
       return { record: { ...server, owner_id: this.o.uid, synced_rev: server.content_rev, synced_meta: pickMeta(server), edit_id: sameText ? current.edit_id : (this.o.newId ?? (() => crypto.randomUUID()))() } }
+    })
+    return wrote
+  }
+
+  private async applyTask(db: IDBDatabase, remote: WithSeq<TaskWire>): Promise<boolean> {
+    const server = stripSeq(remote)
+    let wrote = false
+    await syncTransaction<LocalTask>(db, 'tasks', remote.id, (current, entry) => {
+      if (entry) return {}
+      if (current && current.updated_at === server.updated_at && JSON.stringify(pickFields(current)) === JSON.stringify(pickFields(server))) return {}
+      wrote = true
+      return { record: { ...server, owner_id: this.o.uid, synced_fields: pickFields(server) } }
     })
     return wrote
   }

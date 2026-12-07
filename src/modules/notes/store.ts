@@ -5,7 +5,10 @@ import type { DocJSON, Folder, Note } from './types'
 export interface NotesSnapshot {
   ready: boolean
   error: string | null
+  /** Plain notes only. Journal entries are in `journal`, and `allNotes` has both. */
   notes: Note[]
+  journal: Note[]
+  allNotes: Note[]
   folders: Folder[]
   /** Bumped when another tab changed a note, so an open editor can reload it. */
   remoteRev: Record<string, number>
@@ -30,7 +33,7 @@ const newId = () => crypto.randomUUID()
  * record inside its own transaction, so stale copies never overwrite newer data.
  */
 export class NotesStore {
-  private snapshot: NotesSnapshot = { ready: false, error: null, notes: [], folders: [], remoteRev: {} }
+  private snapshot: NotesSnapshot = { ready: false, error: null, notes: [], journal: [], allNotes: [], folders: [], remoteRev: {} }
   private listeners = new Set<() => void>()
   private queue: Promise<unknown> = Promise.resolve()
   private db: IDBDatabase | null = null
@@ -49,8 +52,15 @@ export class NotesStore {
   }
   getSnapshot = () => this.snapshot
 
-  private set(patch: Partial<NotesSnapshot>) {
-    this.snapshot = { ...this.snapshot, ...patch }
+  /** `patch.notes` is accepted as the full list of stored notes of both kinds, then split. */
+  private set(patch: Partial<Omit<NotesSnapshot, 'journal' | 'allNotes'>>) {
+    const next: NotesSnapshot = { ...this.snapshot, ...patch }
+    if (patch.notes) {
+      next.allNotes = patch.notes
+      next.notes = patch.notes.filter((n) => n.kind !== 'journal')
+      next.journal = patch.notes.filter((n) => n.kind === 'journal')
+    }
+    this.snapshot = next
     this.listeners.forEach((l) => l())
   }
 
@@ -121,22 +131,22 @@ export class NotesStore {
 
   private applyNote(note: Note) {
     this.known.set(note.id, note.edit_id)
-    this.set({ notes: this.upsertLocal(this.snapshot.notes, note) })
+    this.set({ notes: this.upsertLocal(this.snapshot.allNotes, note) })
   }
   private applyFolder(folder: Folder) {
     this.set({ folders: this.upsertLocal(this.snapshot.folders, folder) })
   }
 
-  getNote = (id: string) => this.snapshot.notes.find((n) => n.id === id)
+  getNote = (id: string) => this.snapshot.allNotes.find((n) => n.id === id)
 
   // ----- notes -----
 
-  createNote(init: Partial<Pick<Note, 'title' | 'folder_id' | 'tags' | 'content' | 'plain_text' | 'favourite' | 'pinned'>> = {}): Promise<Note> {
+  createNote(init: Partial<Pick<Note, 'title' | 'folder_id' | 'tags' | 'content' | 'plain_text' | 'favourite' | 'pinned' | 'kind' | 'entry_date' | 'mood'>> = {}): Promise<Note> {
     return this.enqueue(async () => {
       const stamp = now()
       const note: Note = {
         id: newId(), owner_id: this.uid, version: 1, created_at: stamp, updated_at: stamp, deleted_at: null,
-        title: '', content: null, plain_text: '', folder_id: null, tags: [], favourite: false, pinned: false, content_rev: 1, purged_at: null, synced_rev: 0, edit_id: newId(), ...init,
+        title: '', content: null, plain_text: '', folder_id: null, tags: [], favourite: false, pinned: false, kind: 'note', entry_date: null, mood: null, content_rev: 1, purged_at: null, synced_rev: 0, edit_id: newId(), ...init,
       }
       await putRecord(this.requireDb(), 'notes', note)
       this.applyNote(note)
@@ -195,6 +205,7 @@ export class NotesStore {
   }
 
   setFavourite = (id: string, favourite: boolean) => this.updateNote(id, (n) => ({ ...n, favourite }))
+  updateMood = (id: string, mood: string | null) => this.updateNote(id, (n) => ({ ...n, mood }))
   setPinned = (id: string, pinned: boolean) => this.updateNote(id, (n) => ({ ...n, pinned }))
   moveNote = (id: string, folder_id: string | null) => this.updateNote(id, (n) => ({ ...n, folder_id }))
   trashNote = (id: string) => this.updateNote(id, (n) => ({ ...n, deleted_at: now(), pinned: false }))
@@ -223,7 +234,7 @@ export class NotesStore {
     const removed = await deleteRecordIf<Note>(db, 'notes', id, (n) => only(n) && n.synced_rev === 0)
     if (removed) {
       this.known.delete(id)
-      this.set({ notes: this.snapshot.notes.filter((n) => n.id !== id) })
+      this.set({ notes: this.snapshot.allNotes.filter((n) => n.id !== id) })
       return true
     }
     const stamp = now()
@@ -234,21 +245,21 @@ export class NotesStore {
     )
     if (written) {
       this.known.set(id, written.edit_id)
-      this.set({ notes: this.snapshot.notes.filter((n) => n.id !== id) })
+      this.set({ notes: this.snapshot.allNotes.filter((n) => n.id !== id) })
       return true
     }
     return false
   }
 
   emptyTrash() {
-    const ids = this.snapshot.notes.filter((n) => n.deleted_at).map((n) => n.id)
+    const ids = this.snapshot.allNotes.filter((n) => n.deleted_at).map((n) => n.id)
     return Promise.all(ids.map((id) => this.deleteForever(id))).then(() => ids.length)
   }
 
   /** Remove a note that was created but never typed into. Safe against races: checked inside the transaction. */
   discardIfBlank(id: string) {
     return this.enqueue(async () => {
-      const removed = await this.purge(id, (n) => isBlank(n) && n.tags.length === 0)
+      const removed = await this.purge(id, (n) => isBlank(n) && n.tags.length === 0 && !n.mood)
       if (removed) this.afterWrite()
       return removed
     })
@@ -300,7 +311,7 @@ export class NotesStore {
     if (!folder) return
     const parent = folder.parent_id
     const childFolders = this.snapshot.folders.filter((f) => f.parent_id === id && !f.deleted_at)
-    const inside = this.snapshot.notes.filter((n) => n.folder_id === id)
+    const inside = this.snapshot.allNotes.filter((n) => n.folder_id === id)
     for (const c of childFolders) await this.updateFolder(c.id, (f) => ({ ...f, parent_id: parent }))
     for (const n of inside) await this.moveNote(n.id, parent)
     await this.updateFolder(id, (f) => ({ ...f, deleted_at: now() }))
@@ -309,7 +320,7 @@ export class NotesStore {
   // ----- export -----
 
   exportData() {
-    return { app: 'sanctuary', exported_at: now(), owner_id: this.uid, notes: this.snapshot.notes.filter((n) => !n.purged_at), folders: this.snapshot.folders.filter((f) => !f.deleted_at) }
+    return { app: 'sanctuary', exported_at: now(), owner_id: this.uid, notes: this.snapshot.allNotes.filter((n) => !n.purged_at), folders: this.snapshot.folders.filter((f) => !f.deleted_at) }
   }
 }
 

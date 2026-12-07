@@ -1,6 +1,6 @@
-export const DB_VERSION = 2
+export const DB_VERSION = 3
 
-export type StoreName = 'notes' | 'folders'
+export type StoreName = 'notes' | 'folders' | 'tasks'
 
 /** `instance` only exists so tests can run two "devices" for one account. */
 export const databaseName = (uid: string, instance = '') => `sanctuary-${uid}${instance ? `~${instance}` : ''}`
@@ -40,6 +40,19 @@ MIGRATIONS[2] = (db, tx) => {
       outbox.put({ key: `${store}:${record.id}`, store, id: record.id, n: n++ })
       cursor.continue()
     }
+  }
+}
+
+MIGRATIONS[3] = (db, tx) => {
+  // Tasks, and journal entries (which are notes with a kind). Existing notes become plain notes.
+  db.createObjectStore('tasks', { keyPath: 'id' }).createIndex('due_date', 'due_date')
+  const request = tx.objectStore('notes').openCursor()
+  request.onsuccess = () => {
+    const cursor = request.result
+    if (!cursor) return
+    const record = cursor.value as { kind?: unknown; entry_date?: unknown; mood?: unknown }
+    if (record.kind === undefined) cursor.update({ ...record, kind: 'note', entry_date: record.entry_date ?? null, mood: record.mood ?? null })
+    cursor.continue()
   }
 }
 
