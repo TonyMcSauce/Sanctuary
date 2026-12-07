@@ -66,8 +66,8 @@ export function VaultNotes() {
               <p className="text-[0.95rem] text-ink-2">This item could not be verified, so it cannot be shown. It may be damaged, or it may have been made with a different vault key.</p>
             ) : (
               <>
-                <input aria-label="Title" value={selected.title} onChange={(e) => store.edit(selected.id, { title: e.target.value })} placeholder="Title" maxLength={300} className="display w-full bg-transparent text-[1.7rem] outline-none placeholder:text-ink-3" />
-                <textarea aria-label="Note text" value={selected.text} onChange={(e) => store.edit(selected.id, { text: e.target.value })} placeholder="Write freely. This stays private." autoFocus={!selected.text} className="mt-3 min-h-[50vh] w-full resize-none bg-transparent font-[family-name:var(--font-prose)] text-[1.06rem] leading-[1.75] outline-none placeholder:text-ink-3" />
+                <input aria-label="Title" value={selected.title} onChange={(e) => store.edit(selected.id, { title: e.target.value })} placeholder="Title" maxLength={300} spellCheck={false} autoComplete="off" autoCorrect="off" className="display w-full bg-transparent text-[1.7rem] outline-none placeholder:text-ink-3" />
+                <textarea aria-label="Note text" value={selected.text} onChange={(e) => store.edit(selected.id, { text: e.target.value })} placeholder="Write freely. This stays private." autoFocus={!selected.text} spellCheck={false} autoComplete="off" autoCorrect="off" className="mt-3 min-h-[50vh] w-full resize-none bg-transparent font-[family-name:var(--font-prose)] text-[1.06rem] leading-[1.75] outline-none placeholder:text-ink-3" />
               </>
             )}
           </div>

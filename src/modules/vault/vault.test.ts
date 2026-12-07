@@ -272,6 +272,109 @@ describe('vault across devices', () => {
   })
 })
 
+describe('while the vault stays unlocked', () => {
+  const texts = (d: Awaited<ReturnType<typeof device>>) => d.vault.getSnapshot().notes.map((n) => `${n.title}|${n.text}`).sort()
+
+  it('keeps both versions when another device\'s edit arrives while this one has unsaved typing', async () => {
+    const a = await device('a')
+    await setUp(a)
+    const id = await write(a, 'Plan', 'original')
+    await a.sync()
+    const b = await device('b')
+    await b.sync()
+    await b.vault.unlock({ passphrase: PASS })
+
+    b.vault.edit(id, { text: 'typing on B, not saved yet' })
+    a.vault.edit(id, { text: 'edited on A' })
+    await a.vault.flush()
+    await a.sync()
+    await b.sync() // B adopts A's version while its draft is still pending
+    await b.vault.flush()
+
+    expect(texts(b)).toEqual(['Plan (Conflicted copy)|typing on B, not saved yet', 'Plan|edited on A'])
+  })
+
+  it('shows a sync conflict on an unlocked device straight away, without locking and unlocking', async () => {
+    const a = await device('a')
+    await setUp(a)
+    const id = await write(a, 'Plan', 'original')
+    await a.sync()
+    const b = await device('b')
+    await b.sync()
+    await b.vault.unlock({ passphrase: PASS })
+
+    a.vault.edit(id, { text: 'edited on A' })
+    await a.vault.flush()
+    b.vault.edit(id, { text: 'edited on B' })
+    await b.vault.flush()
+    await a.sync()
+    await b.sync()
+    expect(texts(b)).toEqual(['Plan (Conflicted copy)|edited on B', 'Plan|edited on A'])
+    expect(b.vault.getSnapshot().parked).toBe(0)
+  })
+
+  it('does not lose an earlier parked copy when a second conflict hits the same note while locked', async () => {
+    const a = await device('a')
+    await setUp(a)
+    const id = await write(a, 'Plan', 'original')
+    await a.sync()
+    const b = await device('b')
+    await b.sync()
+    await b.vault.unlock({ passphrase: PASS })
+
+    for (const round of ['one', 'two']) {
+      a.vault.edit(id, { text: `A says ${round}` })
+      await a.vault.flush()
+      b.vault.edit(id, { text: `B says ${round}` })
+      await b.vault.flush()
+      await a.sync()
+      await b.vault.lock()
+      await b.sync() // conflict found while locked
+      if (round === 'one') await b.vault.unlock({ passphrase: PASS }) // brings B back to the latest, to edit again
+      if (round === 'one') await b.sync()
+    }
+    // Round two's conflict is parked while round one's copy already became a note. Neither may be lost.
+    expect(b.vault.getSnapshot().parked).toBe(1)
+    await b.vault.unlock({ passphrase: PASS })
+    const all = texts(b)
+    expect(all).toContain('Plan|A says two')
+    expect(all.filter((t) => t.includes('(Conflicted copy)')).map((t) => t.split('|')[1]).sort()).toEqual(['B says one', 'B says two'])
+  })
+
+  it('saves at least every few seconds while someone keeps typing', async () => {
+    const a = await device('a')
+    await setUp(a)
+    const note = await a.vault.create()
+    const stored = async () => (await getAllRecords<{ id: string; ct: string }>(a.db, 'vault_items')).find((i) => i.id === note.id)!.ct
+    const initial = await stored()
+    a.vault.edit(note.id, { text: 'first' })
+    clock += 2400
+    a.vault.edit(note.id, { text: 'first and more' }) // near the maximum wait, so it saves sooner than the usual pause
+    await new Promise((r) => setTimeout(r, 450))
+    expect(await stored()).not.toBe(initial)
+  })
+
+  it('removes a blank note that already uploaded, so it does not come back', async () => {
+    const a = await device('a')
+    await setUp(a)
+    const note = await a.vault.create()
+    await a.sync() // uploaded while still blank
+    await a.vault.discardIfBlank(note.id)
+    await a.vault.lock()
+    await a.vault.unlock({ passphrase: PASS })
+    expect(a.vault.getSnapshot().notes).toEqual([])
+  })
+
+  it('does not offer setup when a sync did not actually run', async () => {
+    online = false
+    const a = await device('a')
+    online = true
+    expect(a.vault.getSnapshot().status).toBe('needs-connection')
+    await a.vault.resolve()
+    expect(a.vault.getSnapshot().status).toBe('no-vault')
+  })
+})
+
 describe('plaintext never persists', () => {
   it('leaves the marker nowhere on the device, in the cloud, or in a backup export', async () => {
     const MARKER = 'ZEBRA-MARKER-4471'

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { exportBackup } from '@/modules/notes/backup'
 import { useAuth } from '@/app/AuthProvider'
-import { useNotes, useSync, useTasks, useVaultStore } from '@/modules/notes/NotesProvider'
+import { useNotes, useSync, useTasks, useVault } from '@/modules/notes/NotesProvider'
 import { syncLabel } from '@/services/sync/label'
 import { closeAllDatabases, databaseName, deleteDatabase, requestPersistentStorage, storageStatus, type StorageStatus } from '@/services/local'
 import { Button, Card, CardHeader, Pill } from '@/ui'
@@ -12,12 +12,12 @@ const mb = (n: number | null) => (n === null ? 'unknown' : n < 1024 * 1024 ? 'un
 export function DataCard() {
   const { store, notes, journal } = useNotes()
   const { store: tasksStore, tasks } = useTasks()
-  const vaultStore = useVaultStore()
+  const { store: vaultStore, parked } = useVault()
   const sync = useSync()
   const { user } = useAuth()
   const info = syncLabel(sync)
   const [removing, setRemoving] = useState(false)
-  const safeToRemove = sync.pending === 0 && !!sync.lastSyncAt && sync.status === 'idle'
+  const safeToRemove = sync.pending === 0 && parked === 0 && !!sync.lastSyncAt && sync.status === 'idle'
   const [status, setStatus] = useState<StorageStatus | null>(null)
   const [message, setMessage] = useState('')
 
@@ -37,7 +37,7 @@ export function DataCard() {
   const removeLocal = async () => {
     if (!user || !safeToRemove) return
     // Look again right now rather than trusting what was on screen.
-    if ((await sync.engine.pendingCount()) > 0) {
+    if ((await sync.engine.pendingCount()) > 0 || parked > 0) {
       setMessage('New changes are still waiting to upload. Please wait for sync to finish.')
       return
     }
@@ -86,7 +86,7 @@ export function DataCard() {
       <div className="mt-6 border-t border-line pt-5">
         <p className="text-[0.88rem] font-medium">Remove data from this device</p>
         <p className="mt-1 text-[0.84rem] text-ink-2">
-          {safeToRemove ? 'Everything here is safely in your account. You can clear this device, for example before handing it on.' : sync.pending > 0 ? `Not available yet: ${sync.pending} ${sync.pending === 1 ? 'change has' : 'changes have'} not reached your account. Connect and sync first so nothing is lost.` : 'Available once this device has synced with your account.'}
+          {safeToRemove ? 'Everything here is safely in your account. You can clear this device, for example before handing it on.' : parked > 0 ? 'Not available yet: some vault text from a sync conflict is still waiting for you. Unlock your vault once so it is saved properly, then try again.' : sync.pending > 0 ? `Not available yet: ${sync.pending} ${sync.pending === 1 ? 'change has' : 'changes have'} not reached your account. Connect and sync first so nothing is lost.` : 'Available once this device has synced with your account.'}
         </p>
         <Button className="mt-3" variant="danger" disabled={!safeToRemove} loading={removing} onClick={removeLocal}>Remove data from this device</Button>
       </div>

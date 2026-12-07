@@ -8,7 +8,8 @@ type LocalFolder = FolderWire & { owner_id: string }
 type LocalTask = TaskWire & { owner_id: string; synced_fields?: TaskFields }
 /** `version` here is the server version this device last saw (0 until the first upload). The content is ciphertext. */
 export type LocalVaultItem = Omit<VaultItemWire, 'version'> & { owner_id: string; synced_version: number }
-export type LocalVaultConflict = Omit<VaultItemWire, 'version'> & { owner_id: string }
+/** A ciphertext copy parked while the vault was locked. `id` is local only, `original_id` is what its AAD was built with. */
+export type LocalVaultConflict = Omit<VaultItemWire, 'version'> & { owner_id: string; original_id: string }
 export const VAULT_KEY_META = 'vault_key'
 const toWireVaultItem = (v: LocalVaultItem): VaultItemWire => ({ id: v.id, key_id: v.key_id, kind: v.kind, version: v.synced_version, created_at: v.created_at, updated_at: v.updated_at, deleted_at: v.deleted_at, iv: v.iv, ct: v.ct })
 
@@ -21,6 +22,8 @@ export interface SyncSnapshot {
   /** Changes on this device that the cloud has not confirmed yet. */
   pending: number
   message: string | null
+  /** Counts cycles that finished without errors. Lets callers tell that a cycle really ran. */
+  cycles: number
 }
 
 export interface SyncOptions {
@@ -89,7 +92,7 @@ const stripSeq = <T extends { seq: number }>({ seq: _seq, ...rest }: T) => rest 
  * the queue simply waits.
  */
 export class SyncEngine {
-  private snapshot: SyncSnapshot = { status: 'idle', lastSyncAt: null, pending: 0, message: null }
+  private snapshot: SyncSnapshot = { status: 'idle', lastSyncAt: null, pending: 0, message: null, cycles: 0 }
   private listeners = new Set<() => void>()
   private timer: ReturnType<typeof setTimeout> | null = null
   private interval: ReturnType<typeof setInterval> | null = null
@@ -190,7 +193,7 @@ export class SyncEngine {
       const stamp = (this.o.now ?? (() => new Date().toISOString()))()
       await setMeta(db, LAST_SYNC, stamp)
       this.failures = 0
-      this.set({ status: 'idle', lastSyncAt: stamp, message: this.refused.size ? 'Some changes could not be uploaded.' : null })
+      this.set({ status: 'idle', lastSyncAt: stamp, cycles: this.snapshot.cycles + 1, message: this.refused.size ? 'Some changes could not be uploaded.' : null })
       if (changed) await this.o.onChanged()
     } catch (error) {
       if (error instanceof Unavailable) {
@@ -338,7 +341,7 @@ export class SyncEngine {
       // device's copy under its original id. The next unlock turns it into a "Conflicted copy".
       const { synced_version: _v, ...copy } = sent.record
       const adopted: LocalVaultItem = { ...current, ...server, owner_id: current.owner_id, synced_version: server.version }
-      return { record: adopted, clearOutbox: true, extra: [{ store: 'vault_conflicts', record: { ...copy, id: sent.record.id } }] }
+      return { record: adopted, clearOutbox: true, extra: [{ store: 'vault_conflicts', record: { ...copy, id: `parked-${(this.o.newId ?? (() => crypto.randomUUID()))()}`, original_id: sent.record.id } }] }
     })
   }
 

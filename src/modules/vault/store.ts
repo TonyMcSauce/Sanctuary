@@ -25,6 +25,8 @@ export interface VaultSnapshot {
   status: VaultStatus
   notes: VaultNote[]
   autoLockMinutes: number
+  /** Encrypted copies parked by a sync conflict, waiting for the vault to be unlocked. */
+  parked: number
   /** Unlocking with this device's own security (fingerprint, face or screen lock). */
   deviceUnlock: 'unsupported' | 'off' | 'on'
   /** Human readable reason for the last problem, if any. */
@@ -40,6 +42,8 @@ export const AUTO_LOCK_OPTIONS = [1, 5, 15, 30] as const
 const AUTO_LOCK_KEY = 'sanctuary:vault-autolock'
 const DEVICE_META = 'vault_device'
 const SAVE_DELAY_MS = 600
+/** While someone keeps typing, save at least this often, so a closed tab or a killed app loses seconds, not minutes. */
+const SAVE_MAX_WAIT_MS = 2500
 const now = () => new Date().toISOString()
 
 export const readAutoLock = (): number => {
@@ -60,7 +64,7 @@ export interface VaultSetup {
 }
 
 export class VaultStore {
-  private snapshot: VaultSnapshot = { status: 'loading', notes: [], autoLockMinutes: readAutoLock(), deviceUnlock: 'unsupported', message: null }
+  private snapshot: VaultSnapshot = { status: 'loading', notes: [], autoLockMinutes: readAutoLock(), parked: 0, deviceUnlock: 'unsupported', message: null }
   private listeners = new Set<() => void>()
   private db: IDBDatabase | null = null
   private key: CryptoKey | null = null
@@ -68,6 +72,10 @@ export class VaultStore {
   /** Latest unsaved text per item. Plaintext, but only in memory. */
   private drafts = new Map<string, Content>()
   private saving = new Set<string>()
+  /** When each item first became dirty, for the maximum wait. */
+  private dirtySince = new Map<string, number>()
+  /** The stored ciphertext each draft started from. If it changes before the save, another device's version was adopted. */
+  private baseCt = new Map<string, string>()
   private saveTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private chain: Promise<unknown> = Promise.resolve()
   private lastActivity = Date.now()
@@ -114,6 +122,7 @@ export class VaultStore {
       this.watchActivity()
       await this.resolve()
       await this.loadDevice()
+      await this.countParked()
     } catch (error) {
       this.set({ status: 'needs-connection', message: error instanceof Error ? error.message : 'The vault could not be opened on this device.' })
     }
@@ -179,10 +188,13 @@ export class VaultStore {
       return
     }
     // No wrapped key here yet. Ask the cloud before deciding there is no vault: setting up a second one would orphan the first.
+    const before = this.engine.getSnapshot().cycles
     await this.engine.syncNow().catch(() => undefined)
     this.record = await this.readRecord()
+    const after = this.engine.getSnapshot()
+    // 'idle' alone proves nothing: it is also the starting state, and a sync skipped for another tab leaves it unchanged.
     if (this.record) this.set({ status: 'locked', message: null })
-    else if (this.engine.getSnapshot().status === 'idle') this.set({ status: 'no-vault', message: null })
+    else if (after.status === 'idle' && after.cycles > before) this.set({ status: 'no-vault', message: null })
     else this.set({ status: 'needs-connection', message: null })
   }
 
@@ -200,8 +212,11 @@ export class VaultStore {
     }
     this.record = record
     if (!record) return this.resolve()
-    if (this.key) await this.decryptAll()
-    else if (this.snapshot.status === 'no-vault' || this.snapshot.status === 'needs-connection' || this.snapshot.status === 'loading') this.set({ status: 'locked', message: null })
+    await this.countParked()
+    if (this.key) {
+      await this.resolveConflicts()
+      await this.decryptAll()
+    } else if (this.snapshot.status === 'no-vault' || this.snapshot.status === 'needs-connection' || this.snapshot.status === 'loading') this.set({ status: 'locked', message: null })
   }
 
   // ----- setup, unlock, lock -----
@@ -269,6 +284,8 @@ export class VaultStore {
   private dropKey() {
     this.key = null
     this.drafts.clear()
+    this.dirtySince.clear()
+    this.baseCt.clear()
     this.saveTimers.forEach((t) => clearTimeout(t))
     this.saveTimers.clear()
   }
@@ -346,6 +363,7 @@ export class VaultStore {
       try {
         const content = await decryptItem<Content>(key, this.contextFor(item.id, item.key_id), { iv: item.iv, ct: item.ct })
         notes.push({ id: item.id, title: content.title, text: content.text, created_at: item.created_at, updated_at: item.updated_at })
+        if (!this.drafts.has(item.id)) this.baseCt.set(item.id, item.ct)
       } catch {
         notes.push({ id: item.id, title: 'Unreadable item', text: '', created_at: item.created_at, updated_at: item.updated_at, unreadable: true })
       }
@@ -378,6 +396,7 @@ export class VaultStore {
       const sealed = await encryptItem(key, this.contextFor(id, record.key_id), { title: '', text: '' } satisfies Content)
       const item: LocalVaultItem = { id, owner_id: this.uid, key_id: record.key_id, kind: 'note', created_at: stamp, updated_at: stamp, deleted_at: null, ...sealed, synced_version: 0 }
       await putRecord(this.requireDb(), 'vault_items', item)
+      this.baseCt.set(id, sealed.ct)
       const note: VaultNote = { id, title: '', text: '', created_at: stamp, updated_at: stamp }
       this.set({ notes: [note, ...this.snapshot.notes] })
       this.wrote()
@@ -396,11 +415,15 @@ export class VaultStore {
     this.touch()
     const existing = this.saveTimers.get(id)
     if (existing) clearTimeout(existing)
-    this.saveTimers.set(id, setTimeout(() => void this.saveDraft(id).catch(() => undefined), SAVE_DELAY_MS))
+    const since = this.dirtySince.get(id) ?? this.now()
+    this.dirtySince.set(id, since)
+    const delay = Math.max(0, Math.min(SAVE_DELAY_MS, since + SAVE_MAX_WAIT_MS - this.now()))
+    this.saveTimers.set(id, setTimeout(() => void this.saveDraft(id).catch(() => undefined), delay))
   }
 
   private saveDraft(id: string): Promise<void> {
     this.saveTimers.delete(id)
+    this.dirtySince.delete(id)
     const draft = this.drafts.get(id)
     const key = this.key
     const record = this.record
@@ -411,11 +434,30 @@ export class VaultStore {
       try {
         const sealed = await encryptItem(key, this.contextFor(id, record.key_id), draft)
         const stamp = now()
-        const written = await modifyRecord<LocalVaultItem>(this.requireDb(), 'vault_items', id, (current) =>
-          current && !current.deleted_at && current.key_id === record.key_id ? { ...current, ...sealed, updated_at: stamp } : null,
-        )
-        if (written && this.drafts.get(id) === draft) this.drafts.delete(id)
-        if (written) this.wrote()
+        const base = this.baseCt.get(id)
+        let diverged = false
+        const written = await modifyRecord<LocalVaultItem>(this.requireDb(), 'vault_items', id, (current) => {
+          if (!current || current.deleted_at || current.key_id !== record.key_id) return null
+          // Another device's version was adopted while this was being typed. Do not write over it.
+          if (base !== undefined && current.ct !== base) {
+            diverged = true
+            return null
+          }
+          return { ...current, ...sealed, updated_at: stamp }
+        })
+        if (written) {
+          this.baseCt.set(id, written.ct)
+          if (this.drafts.get(id) === draft) this.drafts.delete(id)
+          this.wrote()
+        } else if (diverged && this.drafts.get(id) === draft) {
+          // Keep both: the other device's text stays on the note, and what was typed here becomes its own note.
+          const copyId = crypto.randomUUID()
+          const copySealed = await encryptItem(key, this.contextFor(copyId, record.key_id), { title: `${draft.title.trim() || 'Untitled'} (Conflicted copy)`, text: draft.text } satisfies Content)
+          await putRecord<LocalVaultItem>(this.requireDb(), 'vault_items', { id: copyId, owner_id: this.uid, key_id: record.key_id, kind: 'note', created_at: stamp, updated_at: stamp, deleted_at: null, ...copySealed, synced_version: 0 })
+          this.drafts.delete(id)
+          this.wrote()
+          await this.decryptAll()
+        }
       } finally {
         this.saving.delete(id)
       }
@@ -453,7 +495,9 @@ export class VaultStore {
     const note = this.snapshot.notes.find((n) => n.id === id)
     if (!note || note.title.trim() || note.text.trim()) return
     await this.flush()
-    await deleteRecordIf<LocalVaultItem>(this.requireDb(), 'vault_items', id, (current) => current.synced_version === 0)
+    const deleted = await deleteRecordIf<LocalVaultItem>(this.requireDb(), 'vault_items', id, (current) => current.synced_version === 0)
+    // Already uploaded: delete it properly, or it would come back on the next unlock.
+    if (!deleted && this.key) await this.remove(id)
     this.set({ notes: this.snapshot.notes.filter((n) => n.id !== id) })
   }
 
@@ -469,7 +513,7 @@ export class VaultStore {
       }
       try {
         // It was sealed under its ORIGINAL id, so it must be opened under that id and then sealed again under a new one.
-        const content = await decryptItem<Content>(key, this.contextFor(copy.id, copy.key_id), { iv: copy.iv, ct: copy.ct })
+        const content = await decryptItem<Content>(key, this.contextFor(copy.original_id, copy.key_id), { iv: copy.iv, ct: copy.ct })
         const id = crypto.randomUUID()
         const stamp = now()
         const sealed = await encryptItem(key, this.contextFor(id, record.key_id), { title: `${content.title.trim() || 'Untitled'} (Conflicted copy)`, text: content.text } satisfies Content)
@@ -480,6 +524,12 @@ export class VaultStore {
         // Leave it parked: it may need a different key, and it is still safely encrypted.
       }
     }
+    await this.countParked()
+  }
+
+  private async countParked() {
+    const parked = (await getAllRecords<LocalVaultConflict>(this.requireDb(), 'vault_conflicts')).length
+    if (parked !== this.snapshot.parked) this.set({ parked })
   }
 
   private async dropConflict(id: string) {
@@ -528,6 +578,8 @@ export class VaultStore {
 
   pageHidden() {
     this.hiddenAt = this.now()
+    // A hidden tab can be closed or killed at any moment, so save (encrypted) what was typed.
+    void this.flush().catch(() => undefined)
   }
 
   /**
@@ -545,7 +597,12 @@ export class VaultStore {
     if (typeof document === 'undefined') return
     const onVisibility = () => (document.visibilityState === 'hidden' ? this.pageHidden() : void this.pageVisible())
     document.addEventListener('visibilitychange', onVisibility)
-    this.cleanup.push(() => document.removeEventListener('visibilitychange', onVisibility))
+    const onPageHide = () => void this.flush().catch(() => undefined)
+    window.addEventListener('pagehide', onPageHide)
+    this.cleanup.push(() => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pagehide', onPageHide)
+    })
     this.idleTimer = setInterval(() => void this.checkIdle(), 5000)
   }
 }
