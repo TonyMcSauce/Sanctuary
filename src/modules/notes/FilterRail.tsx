@@ -77,8 +77,8 @@ export function FilterRail({ tags, className, onNavigate }: { tags: { tag: strin
           <button className="text-[0.78rem] font-medium text-accent" onClick={() => setAdding({ parent: null })}>New folder</button>
         </div>
         {adding && (
-          <form className="mb-2 flex gap-2 px-1" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Folder name" aria-label="Folder name" className="field-input h-9 min-w-0 flex-1 rounded-lg px-3 text-[0.88rem] outline-none" />
+          <form className="mb-2 flex flex-wrap items-center gap-2 px-1" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+            <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Folder name" aria-label="Folder name" className="field-input h-10 w-full rounded-full px-4 text-[0.9rem] outline-none" />
             <Button size="sm" type="submit">Add</Button>
             <Button size="sm" variant="ghost" type="button" onClick={() => setAdding(null)}>Cancel</Button>
           </form>
