@@ -11,7 +11,7 @@ import type { Task } from '@/modules/tasks/types'
 import { SyncBadge } from '@/app/AppShell'
 import { useUser } from '@/app/AuthProvider'
 import { AnimatedNumber, Button, Card, CardHeader, EmptyState, rise, stagger } from '@/ui'
-import { BellIcon, ChartIcon, CheckIcon, CloudIcon, JournalIcon, NotesIcon, PinIcon, SparkIcon, TasksIcon } from '@/ui/icons'
+import { BellIcon, CheckIcon, CloudIcon, JournalIcon, NotesIcon, PinIcon, SparkIcon, TasksIcon } from '@/ui/icons'
 import { firstNameFor, formatLongDate, greetingFor } from './greeting'
 
 function textToDoc(text: string): DocJSON {
@@ -43,6 +43,7 @@ function QuickNote() {
   }
   return (
     <>
+      <div className="field-input rounded-2xl px-4 py-3">
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -52,7 +53,8 @@ function QuickNote() {
         rows={4}
         className="w-full resize-none bg-transparent font-[family-name:var(--font-prose)] text-[1.15rem] leading-relaxed outline-none placeholder:text-ink-3"
       />
-      <div className="mt-3 flex items-center justify-between border-t border-[var(--line)] pt-3">
+      </div>
+      <div className="mt-4 flex items-center justify-between">
         <span className="text-[0.82rem] text-ok" role="status">
           <AnimatePresence>
             {saved && (
@@ -83,10 +85,10 @@ function NoteLinks({ pinned }: { pinned: boolean }) {
       <EmptyState compact icon={<NotesIcon />} title="Your notes will live here" body="The notes you touched last will be one tap away." />
     )
   return (
-    <ul className="divide-y divide-[var(--line)]">
+    <ul className="-mx-2 flex flex-col gap-0.5">
       {list.map((n) => (
         <li key={n.id}>
-          <button onClick={() => navigate(`/notes/${n.id}`)} className="block w-full rounded-lg py-2.5 text-left transition-colors hover:text-accent">
+          <button onClick={() => navigate(`/notes/${n.id}`)} className="block w-full rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-[var(--accent-soft)]">
             <span className="block truncate font-medium">{displayTitle(n)}</span>
             {preview(n, 90) && <span className="block truncate text-[0.82rem] text-ink-2">{preview(n, 90)}</span>}
           </button>
@@ -156,11 +158,11 @@ function TaskLines({ tasks, empty, today, compact }: { tasks: Task[]; empty: Rea
   )
 }
 
-function Stat({ value, label }: { value: number; label: string }) {
+function Stat({ value, label, warn }: { value: number; label: string; warn?: boolean }) {
   return (
-    <div className="md:px-5 md:first:pl-0 md:last:pr-0">
-      <dd className="display text-[2.1rem]"><AnimatedNumber value={value} /></dd>
-      <dt className="mt-1 text-[0.82rem] text-ink-3">{label}</dt>
+    <div className="glass rounded-2xl px-4 py-3 md:px-5 md:py-4">
+      <dd className={`display text-[1.75rem] leading-none md:text-[2.3rem] ${warn && value > 0 ? 'text-warn' : ''}`}><AnimatedNumber value={value} /></dd>
+      <dt className="mt-2 text-[0.8rem] leading-snug text-ink-3">{label}</dt>
     </div>
   )
 }
@@ -197,6 +199,14 @@ export function HomePage() {
       </header>
 
       <motion.div variants={stagger} initial="hidden" animate="show" className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <motion.dl variants={rise} aria-label="This week at a glance" className="grid grid-cols-2 gap-3 md:grid-cols-5 lg:col-span-2 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
+          <Stat value={openCount} label="Open tasks" />
+          <Stat value={overdue} label="Overdue" warn />
+          <Stat value={doneThisWeek} label="Done, last 7 days" />
+          <Stat value={journalDays} label="Journal days, last 7" />
+          <Stat value={noteCount} label="Notes" />
+        </motion.dl>
+
         <div className="flex min-w-0 flex-col gap-6">
           <motion.div variants={rise}>
             <Card className="md:p-7">
@@ -258,18 +268,6 @@ export function HomePage() {
           </motion.div>
         </aside>
 
-        <motion.div variants={rise} className="lg:col-span-2">
-          <Card>
-            <CardHeader icon={<ChartIcon size={18} />} title="Productivity overview" />
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-6 md:flex md:divide-x md:divide-[var(--line)]">
-              <Stat value={doneThisWeek} label="Tasks completed, last 7 days" />
-              <Stat value={openCount} label="Open tasks" />
-              <Stat value={overdue} label="Overdue" />
-              <Stat value={journalDays} label="Journal days, last 7 days" />
-              <Stat value={noteCount} label="Notes" />
-            </dl>
-          </Card>
-        </motion.div>
       </motion.div>
     </div>
   )
