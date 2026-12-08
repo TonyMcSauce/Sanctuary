@@ -183,3 +183,32 @@ export const GoogleIcon = ({ size = 20 }: IconProps) => (
     <path fill="#EA4335" d="M12 5.36c1.62 0 3.06.56 4.21 1.65l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.17 7.07l3.66 2.84C6.7 7.3 9.13 5.36 12 5.36z" />
   </svg>
 )
+
+export const StarIcon = ({ filled, ...p }: IconProps & { filled?: boolean }) => (
+  <svg {...base(p)} fill={filled ? 'currentColor' : 'none'}>
+    <path d="m12 4 2.4 5 5.4.7-4 3.7 1 5.4L12 16.2 7.2 18.8l1-5.4-4-3.7 5.4-.7z" />
+  </svg>
+)
+export const CopyIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="9" y="9" width="10.5" height="10.5" rx="2" />
+    <path d="M15 9V6.5a2 2 0 0 0-2-2H6.5a2 2 0 0 0-2 2V13a2 2 0 0 0 2 2H9" />
+  </svg>
+)
+export const PencilIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M5 19l.9-3.8L16.6 4.5a1.6 1.6 0 0 1 2.3 0l.6.6a1.6 1.6 0 0 1 0 2.3L8.8 18.1z" />
+    <path d="m14.5 6.6 2.9 2.9" />
+  </svg>
+)
+export const TrashIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M5 7h14M10 7V5h4v2M7 7l.8 12h8.4L17 7M10.5 11v5M13.5 11v5" />
+  </svg>
+)
+export const SearchIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="m16 16 4 4" />
+  </svg>
+)

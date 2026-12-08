@@ -30,6 +30,8 @@ export function isSafeBookmarkUrl(value: unknown): value is string {
 export function normalizeBookmarkUrl(raw: string): string | null {
   const text = raw.trim()
   if (!text) return null
+  // A pasted address never has spaces in it. A phrase with spaces is a mistake, not a link to repair.
+  if (/\s/.test(text)) return null
   // A scheme is anything like "word:" at the start, except a host and port such as "localhost:3000".
   const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(text) && !/^[^/?#]*:\d+(\/|$|\?|#)/.test(text)
   const candidate = hasScheme ? text : `https://${text}`
@@ -40,8 +42,11 @@ export function normalizeBookmarkUrl(raw: string): string | null {
     return null
   }
   // Drop the fragment only when it is empty, keep everything else exactly as written.
+  // A bare word such as "hello" has no dot, so it is almost certainly a typo. Only "localhost" and numeric hosts are allowed without one.
+  const host = parsed.hostname
+  const plausible = host.includes('.') || host === 'localhost' || host.startsWith('[')
   const href = parsed.href
-  return isSafeBookmarkUrl(href) ? href : null
+  return plausible && isSafeBookmarkUrl(href) ? href : null
 }
 
 /** The host to show next to a bookmark, without a leading "www.". */
