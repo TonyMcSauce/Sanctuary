@@ -7,6 +7,8 @@ export interface Env {
   DB: D1Database
   ASSETS: Fetcher
   FIREBASE_PROJECT_ID: string
+  /** Optional so local development and tests need no limiter. */
+  API_LIMITER?: RateLimit
 }
 
 const MAX_BODY = 6_000_000

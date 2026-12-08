@@ -1,10 +1,13 @@
 import { createVerifier } from './auth'
 import { handleApi, type Env } from './handler'
+import { overLimit } from './limit'
 
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url)
     if (url.pathname.startsWith('/api/')) {
+      const blocked = await overLimit(env.API_LIMITER, request)
+      if (blocked) return blocked
       try {
         return await handleApi(request, env.DB, createVerifier(env.FIREBASE_PROJECT_ID))
       } catch {
