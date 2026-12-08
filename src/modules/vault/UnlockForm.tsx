@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { VaultCryptoError } from '@/services/crypto/vault'
-import { Button, Field } from '@/ui'
+import { Button, Field, HiddenUsername } from '@/ui'
 import { VaultIcon } from '@/ui/icons'
 import { useVault } from '@/modules/notes/NotesProvider'
 import { SetupFlow } from './SetupFlow'
@@ -43,6 +43,7 @@ export function UnlockForm() {
       <h2 className="display mt-4 text-[1.8rem]">Your vault is locked</h2>
       {message && <p role="status" className="mt-2 text-[0.9rem] text-ink-2">{message}</p>}
       <form onSubmit={submit} className="mt-5">
+        {!useRecovery && <HiddenUsername value="Sanctuary vault" />}
         <Field
           key={useRecovery ? 'recovery' : 'pass'}
           label={useRecovery ? 'Recovery key' : 'Vault passphrase'}

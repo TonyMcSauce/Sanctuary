@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/app/AuthProvider'
 import { authService, toAuthError } from '@/services/auth'
-import { Button, Field, Spinner } from '@/ui'
+import { Button, Field, HiddenUsername, Spinner } from '@/ui'
 import { AlertIcon, CheckIcon } from '@/ui/icons'
 import { AuthLayout } from './AuthLayout'
 
@@ -126,6 +126,7 @@ export function ActionPage() {
   } else {
     body = (
       <form onSubmit={submitReset} className="flex flex-col gap-4" noValidate>
+        {email && <HiddenUsername value={email} />}
         {error && (
           <div role="alert" className="rounded-2xl bg-[color-mix(in_oklab,var(--danger)_12%,transparent)] p-3.5 text-[0.88rem] text-danger">
             {error}
