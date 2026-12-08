@@ -1,5 +1,5 @@
 import type { VaultKeyRecord } from '../src/services/crypto/types'
-import type { FolderWire, NoteMeta, NoteWire, PushResult, TaskFields, TaskWire, VaultItemWire, VaultKeyRequest, VaultKeyResponse, WithSeq } from '../src/services/sync/protocol'
+import type { BookmarkFields, BookmarkWire, FolderWire, NoteMeta, NoteWire, PushResult, TaskFields, TaskWire, VaultItemWire, VaultKeyRequest, VaultKeyResponse, WithSeq } from '../src/services/sync/protocol'
 
 interface NoteRow {
   id: string; owner_id: string; seq: number; version: number; content_rev: number; created_at: string; updated_at: string
@@ -9,6 +9,10 @@ interface NoteRow {
 interface TaskRow {
   id: string; owner_id: string; seq: number; version: number; created_at: string; updated_at: string; deleted_at: string | null
   title: string; details: string; due_date: string | null; due_time: string | null; priority: number; completed_at: string | null; subtasks: string; tags: string
+}
+interface BookmarkRow {
+  id: string; owner_id: string; seq: number; version: number; created_at: string; updated_at: string; deleted_at: string | null
+  url: string; title: string; note: string; tags: string; starred: number
 }
 interface FolderRow {
   id: string; owner_id: string; seq: number; version: number; created_at: string; updated_at: string
@@ -35,6 +39,10 @@ const taskFromRow = (r: TaskRow): WithSeq<TaskWire> => ({
   id: r.id, seq: r.seq, version: r.version, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at,
   title: r.title, details: r.details, due_date: r.due_date, due_time: r.due_time, priority: r.priority, completed_at: r.completed_at,
   subtasks: JSON.parse(r.subtasks), tags: JSON.parse(r.tags),
+})
+const bookmarkFromRow = (r: BookmarkRow): WithSeq<BookmarkWire> => ({
+  id: r.id, seq: r.seq, version: r.version, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at,
+  url: r.url, title: r.title, note: r.note, tags: JSON.parse(r.tags), starred: !!r.starred,
 })
 const folderFromRow = (r: FolderRow): WithSeq<FolderWire> => ({
   id: r.id, seq: r.seq, version: r.version, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at, name: r.name, parent_id: r.parent_id,
@@ -177,39 +185,86 @@ export async function pushTask(db: D1Database, uid: string, incoming: TaskWire, 
   return { id: incoming.id, status: 'rejected', reason: 'busy' }
 }
 
+const BOOKMARK_COLUMNS: [keyof BookmarkFields, (v: never) => string | number | null][] = [
+  ['url', (v) => v], ['title', (v) => v], ['note', (v) => v], ['tags', (v: unknown) => JSON.stringify(v) as never],
+  ['starred', (v: boolean) => (v ? 1 : 0) as never], ['deleted_at', (v) => v],
+]
+
+/** Bookmarks merge field by field, exactly like tasks. The owner check is in every statement. */
+export async function pushBookmark(db: D1Database, uid: string, incoming: BookmarkWire, fields: Partial<BookmarkFields>): Promise<PushResult<BookmarkWire>> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = await db.prepare('SELECT * FROM bookmarks WHERE id = ?').bind(incoming.id).first<BookmarkRow>()
+    if (existing && existing.owner_id !== uid) return { id: incoming.id, status: 'rejected', reason: 'forbidden' }
+    if (!existing) {
+      const [, insert] = await db.batch([
+        bump(db, uid),
+        db.prepare(
+          `INSERT INTO bookmarks (id, owner_id, seq, version, created_at, updated_at, deleted_at, url, title, note, tags, starred)
+           VALUES (?, ?, ${SEQ}, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+        ).bind(incoming.id, uid, uid, incoming.version, incoming.created_at, incoming.updated_at, incoming.deleted_at, incoming.url, incoming.title,
+          incoming.note, JSON.stringify(incoming.tags), incoming.starred ? 1 : 0),
+      ])
+      if (insert.meta.changes > 0) {
+        const row = await db.prepare('SELECT * FROM bookmarks WHERE id = ? AND owner_id = ?').bind(incoming.id, uid).first<BookmarkRow>()
+        return { id: incoming.id, status: 'ok', record: bookmarkFromRow(row!) }
+      }
+      continue
+    }
+    const sets = ['seq = ' + SEQ, 'version = version + 1', 'updated_at = CASE WHEN ? > updated_at THEN ? ELSE updated_at END']
+    const params: (string | number | null)[] = [uid, incoming.updated_at, incoming.updated_at]
+    for (const [key, encode] of BOOKMARK_COLUMNS) {
+      if (key in fields) {
+        sets.push(`${key} = ?`)
+        params.push(encode(fields[key] as never))
+      }
+    }
+    const [, update] = await db.batch([
+      bump(db, uid),
+      db.prepare(`UPDATE bookmarks SET ${sets.join(', ')} WHERE id = ? AND owner_id = ? AND version = ?`).bind(...params, incoming.id, uid, existing.version),
+    ])
+    if (update.meta.changes === 0) continue
+    const row = await db.prepare('SELECT * FROM bookmarks WHERE id = ? AND owner_id = ?').bind(incoming.id, uid).first<BookmarkRow>()
+    return { id: incoming.id, status: 'ok', record: bookmarkFromRow(row!) }
+  }
+  return { id: incoming.id, status: 'rejected', reason: 'busy' }
+}
+
 export async function pull(db: D1Database, uid: string, since: number, limit: number) {
   const ids = await db
     .prepare(
       `SELECT 'note' AS kind, id, seq FROM notes WHERE owner_id = ?1 AND seq > ?2
        UNION ALL SELECT 'folder' AS kind, id, seq FROM folders WHERE owner_id = ?1 AND seq > ?2
        UNION ALL SELECT 'task' AS kind, id, seq FROM tasks WHERE owner_id = ?1 AND seq > ?2
+       UNION ALL SELECT 'bookmark' AS kind, id, seq FROM bookmarks WHERE owner_id = ?1 AND seq > ?2
        UNION ALL SELECT 'vault_item' AS kind, id, seq FROM vault_items WHERE owner_id = ?1 AND seq > ?2 AND key_id = (SELECT key_id FROM vault_keys WHERE owner_id = ?1)
        UNION ALL SELECT 'vault_key' AS kind, owner_id AS id, seq FROM vault_keys WHERE owner_id = ?1 AND seq > ?2
        ORDER BY seq LIMIT ?3`,
     )
     .bind(uid, since, limit + 1)
-    .all<{ kind: 'note' | 'folder' | 'task' | 'vault_item' | 'vault_key'; id: string; seq: number }>()
+    .all<{ kind: 'note' | 'folder' | 'task' | 'bookmark' | 'vault_item' | 'vault_key'; id: string; seq: number }>()
   const rows = ids.results
   const more = rows.length > limit
   const page = more ? rows.slice(0, limit) : rows
   const noteIds = page.filter((r) => r.kind === 'note').map((r) => r.id)
   const folderIds = page.filter((r) => r.kind === 'folder').map((r) => r.id)
   const taskIds = page.filter((r) => r.kind === 'task').map((r) => r.id)
+  const bookmarkIds = page.filter((r) => r.kind === 'bookmark').map((r) => r.id)
   const vaultItemIds = page.filter((r) => r.kind === 'vault_item').map((r) => r.id)
   const vaultKeySeq = page.find((r) => r.kind === 'vault_key')?.seq
-  const load = async <T>(table: 'notes' | 'folders' | 'tasks' | 'vault_items', list: string[]) => {
+  const load = async <T>(table: 'notes' | 'folders' | 'tasks' | 'bookmarks' | 'vault_items', list: string[]) => {
     if (list.length === 0) return [] as T[]
     const res = await db.prepare(`SELECT * FROM ${table} WHERE owner_id = ? AND id IN (${list.map(() => '?').join(',')})`).bind(uid, ...list).all<T>()
     return res.results
   }
-  const [noteRows, folderRows, taskRows, vaultItemRows, keyRow] = await Promise.all([
-    load<NoteRow>('notes', noteIds), load<FolderRow>('folders', folderIds), load<TaskRow>('tasks', taskIds), load<VaultItemRow>('vault_items', vaultItemIds),
+  const [noteRows, folderRows, taskRows, bookmarkRows, vaultItemRows, keyRow] = await Promise.all([
+    load<NoteRow>('notes', noteIds), load<FolderRow>('folders', folderIds), load<TaskRow>('tasks', taskIds), load<BookmarkRow>('bookmarks', bookmarkIds), load<VaultItemRow>('vault_items', vaultItemIds),
     vaultKeySeq === undefined ? Promise.resolve(null) : db.prepare('SELECT * FROM vault_keys WHERE owner_id = ?').bind(uid).first<VaultKeyRow>(),
   ])
   return {
     notes: noteRows.map(noteFromRow).sort((a, b) => a.seq - b.seq),
     folders: folderRows.map(folderFromRow).sort((a, b) => a.seq - b.seq),
     tasks: taskRows.map(taskFromRow).sort((a, b) => a.seq - b.seq),
+    bookmarks: bookmarkRows.map(bookmarkFromRow).sort((a, b) => a.seq - b.seq),
     vault_items: vaultItemRows.map(vaultItemFromRow).sort((a, b) => a.seq - b.seq),
     vault_key: keyRow ? { record: JSON.parse(keyRow.record) as VaultKeyRecord, seq: keyRow.seq } : null,
     cursor: page.length ? page[page.length - 1].seq : since,

@@ -1,7 +1,7 @@
 import { MAX_PUSH_ITEMS, MAX_VAULT_PUSH_ITEMS, type PushResponse } from '../src/services/sync/protocol'
 import type { VerifyToken } from './auth'
-import { changeVaultKey, pull, pushFolder, pushNote, pushTask, pushVaultItem } from './db'
-import { isInt, isObject, parseFolder, parseMeta, parseNote, parseTask, parseTaskFields, parseVaultItem, parseVaultKeyRequest } from './validate'
+import { changeVaultKey, pull, pushBookmark, pushFolder, pushNote, pushTask, pushVaultItem } from './db'
+import { isInt, isObject, parseBookmark, parseBookmarkFields, parseFolder, parseMeta, parseNote, parseTask, parseTaskFields, parseVaultItem, parseVaultKeyRequest } from './validate'
 
 export interface Env {
   DB: D1Database
@@ -64,13 +64,15 @@ export async function handleApi(request: Request, db: D1Database, verify: Verify
   if (!isObject(body) || !Array.isArray(body.notes) || !Array.isArray(body.folders)) return fail(400, 'bad_request')
   const taskItems = Array.isArray(body.tasks) ? body.tasks : []
   if (body.tasks !== undefined && !Array.isArray(body.tasks)) return fail(400, 'bad_request')
-  if (body.notes.length > MAX_PUSH_ITEMS || body.folders.length > MAX_PUSH_ITEMS || taskItems.length > MAX_PUSH_ITEMS) return fail(413, 'too_many_items')
+  const bookmarkItems = Array.isArray(body.bookmarks) ? body.bookmarks : []
+  if (body.bookmarks !== undefined && !Array.isArray(body.bookmarks)) return fail(400, 'bad_request')
+  if (body.notes.length > MAX_PUSH_ITEMS || body.folders.length > MAX_PUSH_ITEMS || taskItems.length > MAX_PUSH_ITEMS || bookmarkItems.length > MAX_PUSH_ITEMS) return fail(413, 'too_many_items')
 
   const vaultItems = Array.isArray(body.vault_items) ? body.vault_items : []
   if (body.vault_items !== undefined && !Array.isArray(body.vault_items)) return fail(400, 'bad_request')
   if (vaultItems.length > MAX_VAULT_PUSH_ITEMS) return fail(413, 'too_many_items')
 
-  const result: PushResponse = { notes: [], folders: [], tasks: [], vault_items: [] }
+  const result: PushResponse = { notes: [], folders: [], tasks: [], bookmarks: [], vault_items: [] }
   // Folders first, so a note's folder exists by the time the note arrives.
   for (const item of body.folders) {
     const record = parseFolder(isObject(item) ? item.record : null)
@@ -88,6 +90,15 @@ export async function handleApi(request: Request, db: D1Database, verify: Verify
       continue
     }
     result.tasks.push(await pushTask(db, uid, record, fields))
+  }
+  for (const item of bookmarkItems) {
+    const record = parseBookmark(isObject(item) ? item.record : null)
+    const fields = isObject(item) ? parseBookmarkFields(item.fields) : null
+    if (!record || !fields) {
+      result.bookmarks.push({ id: isObject(item) && isObject(item.record) ? String(item.record.id ?? '') : '', status: 'rejected', reason: 'invalid' })
+      continue
+    }
+    result.bookmarks.push(await pushBookmark(db, uid, record, fields))
   }
   for (const item of vaultItems) {
     const record = parseVaultItem(isObject(item) ? item.record : null)

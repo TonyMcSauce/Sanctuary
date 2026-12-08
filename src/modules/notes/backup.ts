@@ -1,3 +1,4 @@
+import type { BookmarksStore } from '@/modules/library/bookmarks/store'
 import type { TasksStore } from '@/modules/tasks/store'
 import type { VaultStore } from '@/modules/vault/store'
 import type { NotesStore } from './store'
@@ -5,10 +6,10 @@ import type { NotesStore } from './store'
 export type BackupOutcome = 'shared' | 'downloaded' | 'cancelled'
 
 /** Share the backup file where the device supports it (phones), otherwise download it. */
-export async function exportBackup(store: NotesStore, tasks?: TasksStore, vault?: VaultStore): Promise<BackupOutcome> {
+export async function exportBackup(store: NotesStore, tasks?: TasksStore, vault?: VaultStore, bookmarks?: BookmarksStore): Promise<BackupOutcome> {
   // The vault is exported as it is stored: ciphertext and the wrapped key. It can only be opened with the passphrase or recovery key.
   const encryptedVault = vault ? await vault.exportEncrypted().catch(() => null) : null
-  const data = JSON.stringify({ ...store.exportData(), tasks: tasks?.exportData() ?? [], vault_encrypted: encryptedVault }, null, 2)
+  const data = JSON.stringify({ ...store.exportData(), tasks: tasks?.exportData() ?? [], bookmarks: bookmarks?.exportData() ?? [], vault_encrypted: encryptedVault }, null, 2)
   const name = `sanctuary-backup-${new Date().toISOString().slice(0, 10)}.json`
   const file = new File([data], name, { type: 'application/json' })
   if (navigator.canShare?.({ files: [file] })) {

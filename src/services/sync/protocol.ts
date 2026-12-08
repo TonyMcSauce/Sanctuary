@@ -76,6 +76,29 @@ export interface TaskFields {
 }
 export const TASK_FIELD_KEYS = ['title', 'details', 'due_date', 'due_time', 'priority', 'completed_at', 'subtasks', 'tags', 'deleted_at'] as const satisfies readonly (keyof TaskFields)[]
 
+/** A saved link. Everything except its bookkeeping is a field, and fields sync one by one like a task's. */
+export interface BookmarkFields {
+  /** Always a plain http or https address, checked on the device and again by the Worker. */
+  url: string
+  title: string
+  /** Why it was saved. Optional, may be empty. */
+  note: string
+  tags: string[]
+  starred: boolean
+  deleted_at: string | null
+}
+export const BOOKMARK_FIELD_KEYS = ['url', 'title', 'note', 'tags', 'starred', 'deleted_at'] as const satisfies readonly (keyof BookmarkFields)[]
+export const MAX_BOOKMARK_TITLE = 300
+export const MAX_BOOKMARK_NOTE = 2000
+export const MAX_BOOKMARK_TAGS = 20
+
+export interface BookmarkWire extends BookmarkFields {
+  id: string
+  version: number
+  created_at: string
+  updated_at: string
+}
+
 export interface TaskWire extends TaskFields {
   id: string
   version: number
@@ -107,6 +130,8 @@ export interface PushRequest {
   folders: { record: FolderWire }[]
   /** `fields` holds only the fields this device changed since the cloud last confirmed the task. */
   tasks?: { record: TaskWire; fields: Partial<TaskFields> }[]
+  /** Same idea as tasks: only the fields this device changed. */
+  bookmarks?: { record: BookmarkWire; fields: Partial<BookmarkFields> }[]
   /** `base_version` is the server version this device last saw, or 0 for a new item. */
   vault_items?: { record: VaultItemWire; base_version: number }[]
 }
@@ -124,6 +149,7 @@ export interface PushResponse {
   notes: PushResult<NoteWire>[]
   folders: PushResult<FolderWire>[]
   tasks: PushResult<TaskWire>[]
+  bookmarks: PushResult<BookmarkWire>[]
   vault_items: PushResult<VaultItemWire>[]
 }
 
@@ -131,6 +157,7 @@ export interface PullResponse {
   notes: WithSeq<NoteWire>[]
   folders: WithSeq<FolderWire>[]
   tasks: WithSeq<TaskWire>[]
+  bookmarks: WithSeq<BookmarkWire>[]
   vault_items: WithSeq<VaultItemWire>[]
   /** The wrapped vault key, when it changed since `since`. */
   vault_key: WithSeq<{ record: VaultKeyRecord }> | null
