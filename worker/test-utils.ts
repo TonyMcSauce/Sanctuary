@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { readdirSync, readFileSync } from 'node:fs'
 import { generateKeyPair, SignJWT } from 'jose'
-import type { NoteWire, TaskWire } from '../src/services/sync/protocol'
+import type { BookmarkWire, NoteWire, TaskWire } from '../src/services/sync/protocol'
 
 type Param = string | number | null
 
@@ -58,4 +58,9 @@ export const note = (over: Partial<NoteWire> & { id: string }): NoteWire => ({
 export const task = (over: Partial<TaskWire> & { id: string }): TaskWire => ({
   version: 1, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', deleted_at: null, title: 'Task', details: '',
   due_date: null, due_time: null, priority: 0, completed_at: null, subtasks: [], tags: [], ...over,
+})
+
+export const bookmark = (over: Partial<BookmarkWire> & { id: string }): BookmarkWire => ({
+  version: 1, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', deleted_at: null,
+  url: 'https://example.com/read', title: 'Example', note: '', tags: [], starred: false, ...over,
 })

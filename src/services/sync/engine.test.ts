@@ -5,6 +5,7 @@ import { handleApi } from '../../../worker/handler'
 import { createVerifier } from '../../../worker/auth'
 import { createKeys, createTestDb, PROJECT } from '../../../worker/test-utils'
 import { NotesStore } from '@/modules/notes/store'
+import { BookmarksStore } from '@/modules/library/bookmarks/store'
 import { TasksStore } from '@/modules/tasks/store'
 import type { DocJSON } from '@/modules/notes/types'
 import { closeAllDatabases } from '@/services/local'
@@ -16,14 +17,16 @@ let cloud: D1Database
 let keys: Awaited<ReturnType<typeof createKeys>>
 let online = true
 let apiMode: 'api' | 'html' = 'api'
-const opened: (NotesStore | TasksStore)[] = []
+const opened: (NotesStore | TasksStore | BookmarksStore)[] = []
 
 async function device(name: string, uid = 'user-a') {
   const store = new NotesStore(uid, name)
   const tasks = new TasksStore(uid, name)
-  opened.push(store, tasks)
+  const bookmarks = new BookmarksStore(uid, name)
+  opened.push(store, tasks, bookmarks)
   await store.init()
   await tasks.init()
+  await bookmarks.init()
   const verify = createVerifier(PROJECT, async () => keys.publicKey)
   const engine = new SyncEngine({
     uid,
@@ -32,6 +35,7 @@ async function device(name: string, uid = 'user-a') {
     onChanged: async () => {
       await store.refresh()
       await tasks.refresh()
+      await bookmarks.refresh()
     },
     isOnline: () => online,
     fetchFn: (async (path: string, init: RequestInit) => {
@@ -39,7 +43,7 @@ async function device(name: string, uid = 'user-a') {
       return handleApi(new Request(`https://x.test${path}`, init), cloud, verify)
     }) as typeof fetch,
   })
-  return { store, tasks, engine, sync: () => engine.syncNow() }
+  return { store, tasks, bookmarks, engine, sync: () => engine.syncNow() }
 }
 
 beforeEach(async () => {
@@ -270,3 +274,54 @@ describe('two devices, one account', () => {
     expect(other.store.getSnapshot().notes).toEqual([])
   })
 })
+
+describe('bookmarks across devices', () => {
+  it('a bookmark saved on one device appears on the other', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const r = await phone.bookmarks.add({ url: 'example.com/read', title: 'Worth reading', note: 'for later', tags: ['reading'] })
+    if (r.status !== 'added') throw new Error('expected added')
+    await phone.sync(); await laptop.sync()
+    expect(laptop.bookmarks.getBookmark(r.bookmark.id)).toMatchObject({ url: 'https://example.com/read', title: 'Worth reading', note: 'for later', tags: ['reading'] })
+  })
+
+  it('starring on one device while renaming on another keeps both changes', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const r = await phone.bookmarks.add({ url: 'https://example.com/', title: 'Old' })
+    if (r.status !== 'added') throw new Error('expected added')
+    await phone.sync(); await laptop.sync()
+    await phone.bookmarks.setStarred(r.bookmark.id, true)
+    await laptop.bookmarks.edit(r.bookmark.id, { title: 'New' })
+    await phone.sync(); await laptop.sync(); await phone.sync()
+    for (const d of [phone, laptop]) expect(d.bookmarks.getBookmark(r.bookmark.id)).toMatchObject({ starred: true, title: 'New' })
+  })
+
+  it('deleting reaches the other device, and offline saves upload later', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const r = await phone.bookmarks.add({ url: 'https://example.com/gone' })
+    if (r.status !== 'added') throw new Error('expected added')
+    await phone.sync(); await laptop.sync()
+    await phone.bookmarks.remove(r.bookmark.id)
+    await phone.sync(); await laptop.sync()
+    expect(laptop.bookmarks.getBookmark(r.bookmark.id)?.deleted_at).toBeTruthy()
+
+    online = false
+    await phone.bookmarks.add({ url: 'https://example.com/offline' })
+    await phone.sync()
+    expect(laptop.bookmarks.getSnapshot().bookmarks.some((b) => b.url.endsWith('/offline'))).toBe(false)
+    online = true
+    await phone.sync(); await laptop.sync()
+    expect(laptop.bookmarks.getSnapshot().bookmarks.some((b) => b.url === 'https://example.com/offline')).toBe(true)
+  })
+
+  it('one account never sees another account\'s bookmarks', async () => {
+    const a = await device('a-phone', 'user-a')
+    const b = await device('b-phone', 'user-b')
+    await a.bookmarks.add({ url: 'https://example.com/private' })
+    await a.sync(); await b.sync()
+    expect(b.bookmarks.getSnapshot().bookmarks).toEqual([])
+  })
+})
+

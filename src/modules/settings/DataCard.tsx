@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { exportBackup } from '@/modules/notes/backup'
 import { useAuth } from '@/app/AuthProvider'
-import { useNotes, useSync, useTasks, useVault } from '@/modules/notes/NotesProvider'
+import { useBookmarks, useNotes, useSync, useTasks, useVault } from '@/modules/notes/NotesProvider'
 import { syncLabel } from '@/services/sync/label'
 import { closeAllDatabases, databaseName, deleteDatabase, requestPersistentStorage, storageStatus, type StorageStatus } from '@/services/local'
 import { Button, Card, CardHeader, Pill } from '@/ui'
@@ -12,6 +12,7 @@ const mb = (n: number | null) => (n === null ? 'unknown' : n < 1024 * 1024 ? 'un
 export function DataCard() {
   const { store, notes, journal } = useNotes()
   const { store: tasksStore, tasks } = useTasks()
+  const { store: bookmarksStore, bookmarks } = useBookmarks()
   const { store: vaultStore, parked } = useVault()
   const sync = useSync()
   const { user } = useAuth()
@@ -30,7 +31,7 @@ export function DataCard() {
     setStatus(await storageStatus())
   }
   const backup = async () => {
-    const outcome = await exportBackup(store, tasksStore, vaultStore)
+    const outcome = await exportBackup(store, tasksStore, vaultStore, bookmarksStore)
     setMessage(outcome === 'cancelled' ? '' : outcome === 'shared' ? 'Backup shared.' : 'Backup downloaded to this device.')
   }
 
@@ -67,6 +68,7 @@ export function DataCard() {
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Notes on this device</dt><dd className="font-medium">{notes.filter((n) => !n.deleted_at).length}</dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Journal entries</dt><dd className="font-medium">{journal.filter((n) => !n.deleted_at).length}</dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Tasks</dt><dd className="font-medium">{tasks.filter((t) => !t.deleted_at).length}</dd></div>
+        <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Bookmarks</dt><dd className="font-medium">{bookmarks.filter((b) => !b.deleted_at).length}</dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Space used</dt><dd className="font-medium">{mb(status?.usedBytes ?? null)}</dd></div>
         <div className="flex items-center justify-between py-3">
           <dt className="text-ink-2">Protected from clean up</dt>

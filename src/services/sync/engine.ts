@@ -1,11 +1,12 @@
 import { getAllRecords, getMeta, getOutbox, getRecord, setMeta, syncTransaction, type OutboxEntry } from '@/services/local'
 import type { VaultKeyRecord } from '@/services/crypto/types'
-import { MAX_PUSH_ITEMS, MAX_VAULT_PUSH_ITEMS, META_KEYS, TASK_FIELD_KEYS, type FolderWire, type NoteMeta, type NoteWire, type PullResponse, type PushResponse, type TaskFields, type TaskWire, type VaultItemWire, type VaultKeyRequest, type VaultKeyResponse, type WithSeq } from './protocol'
+import { MAX_PUSH_ITEMS, MAX_VAULT_PUSH_ITEMS, META_KEYS, TASK_FIELD_KEYS, BOOKMARK_FIELD_KEYS, type BookmarkFields, type BookmarkWire, type FolderWire, type NoteMeta, type NoteWire, type PullResponse, type PushResponse, type TaskFields, type TaskWire, type VaultItemWire, type VaultKeyRequest, type VaultKeyResponse, type WithSeq } from './protocol'
 
 /** Local record shapes the engine reads. Kept structural so this file does not depend on the Notes module. */
 type LocalNote = NoteWire & { owner_id: string; synced_rev: number; synced_meta?: NoteMeta; edit_id: string }
 type LocalFolder = FolderWire & { owner_id: string }
 type LocalTask = TaskWire & { owner_id: string; synced_fields?: TaskFields }
+type LocalBookmark = BookmarkWire & { owner_id: string; synced_fields?: BookmarkFields }
 /** `version` here is the server version this device last saw (0 until the first upload). The content is ciphertext. */
 export type LocalVaultItem = Omit<VaultItemWire, 'version'> & { owner_id: string; synced_version: number }
 /** A ciphertext copy parked while the vault was locked. `id` is local only, `original_id` is what its AAD was built with. */
@@ -81,6 +82,20 @@ function taskChanges(t: LocalTask): Partial<TaskFields> {
   if (!base) return now
   const out: Partial<TaskFields> = {}
   for (const key of TASK_FIELD_KEYS) if (JSON.stringify(now[key]) !== JSON.stringify(base[key])) (out as Record<string, unknown>)[key] = now[key]
+  return out
+}
+
+const toWireBookmark = (b: LocalBookmark): BookmarkWire => ({
+  id: b.id, version: b.version, created_at: b.created_at, updated_at: b.updated_at, deleted_at: b.deleted_at, url: b.url, title: b.title, note: b.note, tags: b.tags, starred: b.starred,
+})
+const pickBookmarkFields = (b: BookmarkFields): BookmarkFields => ({ url: b.url, title: b.title, note: b.note, tags: b.tags, starred: b.starred, deleted_at: b.deleted_at })
+/** Only the bookmark fields that differ from what the cloud last confirmed. A bookmark never uploaded sends everything. */
+function bookmarkChanges(b: LocalBookmark): Partial<BookmarkFields> {
+  const now = pickBookmarkFields(b)
+  const base = b.synced_fields
+  if (!base) return now
+  const out: Partial<BookmarkFields> = {}
+  for (const key of BOOKMARK_FIELD_KEYS) if (JSON.stringify(now[key]) !== JSON.stringify(base[key])) (out as Record<string, unknown>)[key] = now[key]
   return out
 }
 
@@ -238,10 +253,10 @@ export class SyncEngine {
     for (let round = 0; round < 200; round++) {
       const entries = (await getOutbox(db)).filter((e) => !this.refused.has(e.key)).sort((a, b) => a.n - b.n)
       if (entries.length === 0) break
-      const batch = { notes: [] as { entry: OutboxEntry; record: LocalNote }[], folders: [] as { entry: OutboxEntry; record: LocalFolder }[], tasks: [] as { entry: OutboxEntry; record: LocalTask }[], vault: [] as { entry: OutboxEntry; record: LocalVaultItem }[] }
+      const batch = { notes: [] as { entry: OutboxEntry; record: LocalNote }[], folders: [] as { entry: OutboxEntry; record: LocalFolder }[], tasks: [] as { entry: OutboxEntry; record: LocalTask }[], bookmarks: [] as { entry: OutboxEntry; record: LocalBookmark }[], vault: [] as { entry: OutboxEntry; record: LocalVaultItem }[] }
       let bytes = 0
       for (const entry of entries) {
-        if (batch.notes.length >= MAX_PUSH_ITEMS || batch.folders.length >= MAX_PUSH_ITEMS || batch.tasks.length >= MAX_PUSH_ITEMS || batch.vault.length >= MAX_VAULT_PUSH_ITEMS || bytes > MAX_PUSH_BYTES) break
+        if (batch.notes.length >= MAX_PUSH_ITEMS || batch.folders.length >= MAX_PUSH_ITEMS || batch.tasks.length >= MAX_PUSH_ITEMS || batch.bookmarks.length >= MAX_PUSH_ITEMS || batch.vault.length >= MAX_VAULT_PUSH_ITEMS || bytes > MAX_PUSH_BYTES) break
         if (entry.store === 'notes') {
           const record = await getRecord<LocalNote>(db, 'notes', entry.id)
           if (record) {
@@ -261,13 +276,17 @@ export class SyncEngine {
           const record = await getRecord<LocalTask>(db, 'tasks', entry.id)
           if (record) batch.tasks.push({ entry, record })
           else await syncTransaction(db, 'tasks', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
+        } else if (entry.store === 'bookmarks') {
+          const record = await getRecord<LocalBookmark>(db, 'bookmarks', entry.id)
+          if (record) batch.bookmarks.push({ entry, record })
+          else await syncTransaction(db, 'bookmarks', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
         } else {
           const record = await getRecord<LocalFolder>(db, 'folders', entry.id)
           if (record) batch.folders.push({ entry, record })
           else await syncTransaction(db, 'folders', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
         }
       }
-      if (batch.notes.length === 0 && batch.folders.length === 0 && batch.tasks.length === 0 && batch.vault.length === 0) continue
+      if (batch.notes.length === 0 && batch.folders.length === 0 && batch.tasks.length === 0 && batch.bookmarks.length === 0 && batch.vault.length === 0) continue
 
       const response = await this.request<PushResponse>('/api/sync/push', {
         method: 'POST',
@@ -275,6 +294,7 @@ export class SyncEngine {
           notes: batch.notes.map((b) => ({ record: toWireNote(b.record), base_rev: b.record.synced_rev ?? 0, meta: metaChanges(b.record) })),
           folders: batch.folders.map((b) => ({ record: toWireFolder(b.record) })),
           tasks: batch.tasks.map((b) => ({ record: toWireTask(b.record), fields: taskChanges(b.record) })),
+          ...(batch.bookmarks.length ? { bookmarks: batch.bookmarks.map((b) => ({ record: toWireBookmark(b.record), fields: bookmarkChanges(b.record) })) } : {}),
           ...(batch.vault.length ? { vault_items: batch.vault.map((b) => ({ record: toWireVaultItem(b.record), base_version: b.record.synced_version })) } : {}),
         }),
       })
@@ -313,6 +333,20 @@ export class SyncEngine {
           if (entry?.n === sent.entry.n) return { record: { ...current, ...server, owner_id: current.owner_id, synced_fields: pickFields(server) }, clearOutbox: true }
           // Changed again while uploading: keep the newer local values, and remember what the cloud accepted from us.
           return { record: { ...current, synced_fields: pickFields(sent.record) } }
+        })
+        changed = true
+      }
+      for (const sent of batch.bookmarks) {
+        const result = (response.bookmarks ?? []).find((r) => r.id === sent.record.id)
+        if (!result || result.status === 'rejected' || !result.record) {
+          this.refused.add(sent.entry.key)
+          continue
+        }
+        const server = stripSeq(result.record)
+        await syncTransaction<LocalBookmark>(db, 'bookmarks', sent.record.id, (current, entry) => {
+          if (!current) return { clearOutbox: entry?.n === sent.entry.n }
+          if (entry?.n === sent.entry.n) return { record: { ...current, ...server, owner_id: current.owner_id, synced_fields: pickBookmarkFields(server) }, clearOutbox: true }
+          return { record: { ...current, synced_fields: pickBookmarkFields(sent.record) } }
         })
         changed = true
       }
@@ -391,6 +425,7 @@ export class SyncEngine {
       for (const f of res.folders) changed = (await this.applyFolder(db, f)) || changed
       for (const n of res.notes) changed = (await this.applyNote(db, n)) || changed
       for (const t of res.tasks ?? []) changed = (await this.applyTask(db, t)) || changed
+      for (const b of res.bookmarks ?? []) changed = (await this.applyBookmark(db, b)) || changed
       for (const v of res.vault_items ?? []) changed = (await this.applyVaultItem(db, v)) || changed
       cursor = res.cursor
       await setMeta(db, CURSOR, cursor)
@@ -421,6 +456,18 @@ export class SyncEngine {
       if (current && current.updated_at === server.updated_at && JSON.stringify(pickFields(current)) === JSON.stringify(pickFields(server))) return {}
       wrote = true
       return { record: { ...server, owner_id: this.o.uid, synced_fields: pickFields(server) } }
+    })
+    return wrote
+  }
+
+  private async applyBookmark(db: IDBDatabase, remote: WithSeq<BookmarkWire>): Promise<boolean> {
+    const server = stripSeq(remote)
+    let wrote = false
+    await syncTransaction<LocalBookmark>(db, 'bookmarks', remote.id, (current, entry) => {
+      if (entry) return {}
+      if (current && current.updated_at === server.updated_at && JSON.stringify(pickBookmarkFields(current)) === JSON.stringify(pickBookmarkFields(server))) return {}
+      wrote = true
+      return { record: { ...server, owner_id: this.o.uid, synced_fields: pickBookmarkFields(server) } }
     })
     return wrote
   }

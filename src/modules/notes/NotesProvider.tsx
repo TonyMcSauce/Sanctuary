@@ -2,12 +2,14 @@ import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, ty
 import { authService } from '@/services/auth'
 import { requestPersistentStorage } from '@/services/local'
 import { SyncEngine } from '@/services/sync/engine'
+import { BookmarksStore, type BookmarksSnapshot } from '@/modules/library/bookmarks/store'
 import { TasksStore, type TasksSnapshot } from '@/modules/tasks/store'
 import { VaultStore, type VaultSnapshot } from '@/modules/vault/store'
 import { NotesStore, type NotesSnapshot } from './store'
 
 const StoreContext = createContext<NotesStore | null>(null)
 const TasksContext = createContext<TasksStore | null>(null)
+const BookmarksContext = createContext<BookmarksStore | null>(null)
 const SyncContext = createContext<SyncEngine | null>(null)
 const VaultContext = createContext<VaultStore | null>(null)
 
@@ -15,6 +17,7 @@ const VaultContext = createContext<VaultStore | null>(null)
 export function NotesProvider({ uid, children }: { uid: string; children: ReactNode }) {
   const store = useMemo(() => new NotesStore(uid), [uid])
   const tasks = useMemo(() => new TasksStore(uid), [uid])
+  const bookmarks = useMemo(() => new BookmarksStore(uid), [uid])
   // The vault needs the engine (to reach the cloud) and the engine needs the vault (to refresh it), so they are made together.
   const { engine, vault } = useMemo(() => {
     const holder: { vault: VaultStore | null } = { vault: null }
@@ -25,18 +28,20 @@ export function NotesProvider({ uid, children }: { uid: string; children: ReactN
       onChanged: async () => {
         await store.refresh()
         await tasks.refresh()
+        await bookmarks.refresh()
         await holder.vault?.refresh()
       },
     })
     holder.vault = new VaultStore(uid, engine)
     return { engine, vault: holder.vault }
-  }, [uid, store, tasks])
+  }, [uid, store, tasks, bookmarks])
   useEffect(() => {
     store.onLocalWrite = () => engine.schedule()
     tasks.onLocalWrite = () => engine.schedule()
+    bookmarks.onLocalWrite = () => engine.schedule()
     vault.onLocalWrite = () => engine.schedule()
     let cancelled = false
-    void Promise.all([store.init(), tasks.init()]).then(() => {
+    void Promise.all([store.init(), tasks.init(), bookmarks.init()]).then(() => {
       if (cancelled) return
       engine.start()
       void vault.init()
@@ -46,19 +51,23 @@ export function NotesProvider({ uid, children }: { uid: string; children: ReactN
       cancelled = true
       store.onLocalWrite = null
       tasks.onLocalWrite = null
+      bookmarks.onLocalWrite = null
       vault.onLocalWrite = null
       engine.stop()
       store.dispose()
       tasks.dispose()
+      bookmarks.dispose()
       vault.dispose()
     }
-  }, [store, tasks, engine, vault])
+  }, [store, tasks, bookmarks, engine, vault])
   return (
     <StoreContext.Provider value={store}>
       <TasksContext.Provider value={tasks}>
-        <SyncContext.Provider value={engine}>
-          <VaultContext.Provider value={vault}>{children}</VaultContext.Provider>
-        </SyncContext.Provider>
+        <BookmarksContext.Provider value={bookmarks}>
+          <SyncContext.Provider value={engine}>
+            <VaultContext.Provider value={vault}>{children}</VaultContext.Provider>
+          </SyncContext.Provider>
+        </BookmarksContext.Provider>
       </TasksContext.Provider>
     </StoreContext.Provider>
   )
@@ -91,6 +100,18 @@ export function useTasksStore(): TasksStore {
 
 export function useTasks(): TasksSnapshot & { store: TasksStore } {
   const store = useTasksStore()
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  return { ...snapshot, store }
+}
+
+export function useBookmarksStore(): BookmarksStore {
+  const store = useContext(BookmarksContext)
+  if (!store) throw new Error('useBookmarksStore must be used inside NotesProvider')
+  return store
+}
+
+export function useBookmarks(): BookmarksSnapshot & { store: BookmarksStore } {
+  const store = useBookmarksStore()
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   return { ...snapshot, store }
 }

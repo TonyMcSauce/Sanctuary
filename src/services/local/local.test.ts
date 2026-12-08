@@ -41,6 +41,19 @@ describe('local database', () => {
     expect((await getOutbox(v3)).map((e) => e.key).sort()).toEqual(['notes:n1', 'tasks:t1'])
   })
 
+  it('upgrades v4 to v5: adds bookmarks and keeps every existing record', async () => {
+    const v4 = await openUserDatabase('uid', 4)
+    await putRecord(v4, 'notes', { id: 'n1', title: 'Keep me', kind: 'note', purged_at: null, synced_rev: 0, edit_id: 'e' })
+    await putRecord(v4, 'tasks', { id: 't1', title: 'Keep me too' })
+    await closeAllDatabases()
+    const v5 = await openUserDatabase('uid', 5)
+    expect(await getRecord(v5, 'notes', 'n1')).toMatchObject({ title: 'Keep me' })
+    expect(await getRecord(v5, 'tasks', 't1')).toMatchObject({ title: 'Keep me too' })
+    expect(v5.objectStoreNames.contains('bookmarks')).toBe(true)
+    await putRecord(v5, 'bookmarks', { id: 'b1', url: 'https://example.com/' })
+    expect((await getOutbox(v5)).map((e) => e.key).sort()).toEqual(['bookmarks:b1', 'notes:n1', 'tasks:t1'])
+  })
+
   it('records a write and its outbox entry together, coalescing repeats', async () => {
     const db = await openUserDatabase('uid')
     await putRecord(db, 'notes', { id: 'n', v: 1 })

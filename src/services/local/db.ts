@@ -1,6 +1,6 @@
-export const DB_VERSION = 4
+export const DB_VERSION = 5
 
-export type StoreName = 'notes' | 'folders' | 'tasks' | 'vault_items' | 'vault_conflicts'
+export type StoreName = 'notes' | 'folders' | 'tasks' | 'bookmarks' | 'vault_items' | 'vault_conflicts'
 
 /** `instance` only exists so tests can run two "devices" for one account. */
 export const databaseName = (uid: string, instance = '') => `sanctuary-${uid}${instance ? `~${instance}` : ''}`
@@ -61,6 +61,11 @@ MIGRATIONS[4] = (db) => {
   // lost a sync race while the vault was locked, until the next unlock can turn it into a "Conflicted copy".
   db.createObjectStore('vault_items', { keyPath: 'id' })
   db.createObjectStore('vault_conflicts', { keyPath: 'id' })
+}
+
+MIGRATIONS[5] = (db) => {
+  // Library bookmarks. A new store only, nothing existing is touched.
+  db.createObjectStore('bookmarks', { keyPath: 'id' })
 }
 
 export function runMigrations(db: IDBDatabase, tx: IDBTransaction, oldVersion: number, newVersion: number) {

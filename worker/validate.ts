@@ -1,4 +1,5 @@
-import { MAX_VAULT_CT, MAX_CONTENT_BYTES, META_KEYS, TASK_FIELD_KEYS, type FolderWire, type NoteMeta, type NoteWire, type SubtaskWire, type TaskFields, type TaskWire, type VaultItemWire, type VaultKeyRequest } from '../src/services/sync/protocol'
+import { BOOKMARK_FIELD_KEYS, MAX_BOOKMARK_NOTE, MAX_BOOKMARK_TAGS, MAX_BOOKMARK_TITLE, MAX_VAULT_CT, MAX_CONTENT_BYTES, META_KEYS, TASK_FIELD_KEYS, type BookmarkFields, type BookmarkWire, type FolderWire, type NoteMeta, type NoteWire, type SubtaskWire, type TaskFields, type TaskWire, type VaultItemWire, type VaultKeyRequest } from '../src/services/sync/protocol'
+import { isSafeBookmarkUrl } from '../src/services/sync/bookmarkUrl'
 import { MIN_KDF_ITERATIONS_WIRE } from '../src/services/crypto/limits'
 import type { VaultKeyRecord } from '../src/services/crypto/types'
 
@@ -107,6 +108,32 @@ export function parseTask(value: unknown): TaskWire | null {
   if (!fields) return null
   for (const key of TASK_FIELD_KEYS) if (!(key in fields)) return null
   return { id: v.id, version: v.version, created_at: v.created_at, updated_at: v.updated_at, ...(fields as TaskFields) }
+}
+
+/** Validates only the fields that are present. Used for both a full bookmark and a partial update. */
+export function parseBookmarkFields(value: unknown): Partial<BookmarkFields> | null {
+  if (!isObject(value)) return null
+  for (const key of Object.keys(value)) if (!(BOOKMARK_FIELD_KEYS as readonly string[]).includes(key)) return null
+  const out: Partial<BookmarkFields> = {}
+  if ('url' in value) { if (!isSafeBookmarkUrl(value.url)) return null; out.url = value.url }
+  if ('title' in value) { if (!isStr(value.title, MAX_BOOKMARK_TITLE)) return null; out.title = value.title }
+  if ('note' in value) { if (!isStr(value.note, MAX_BOOKMARK_NOTE)) return null; out.note = value.note }
+  if ('tags' in value) { if (!Array.isArray(value.tags) || value.tags.length > MAX_BOOKMARK_TAGS || !value.tags.every((t) => isStr(t, 64))) return null; out.tags = value.tags as string[] }
+  if ('starred' in value) { if (typeof value.starred !== 'boolean') return null; out.starred = value.starred }
+  if ('deleted_at' in value) { if (!isNullableStr(value.deleted_at, 40)) return null; out.deleted_at = value.deleted_at as string | null }
+  return out
+}
+
+export function parseBookmark(value: unknown): BookmarkWire | null {
+  if (!isObject(value)) return null
+  const v = value
+  if (typeof v.id !== 'string' || !ID.test(v.id)) return null
+  if (!isInt(v.version, 1) || !isStr(v.created_at, 40) || !isStr(v.updated_at, 40)) return null
+  const { id: _i, version: _v, created_at: _c, updated_at: _u, ...rest } = v
+  const fields = parseBookmarkFields(rest)
+  if (!fields) return null
+  for (const key of BOOKMARK_FIELD_KEYS) if (!(key in fields)) return null
+  return { id: v.id, version: v.version, created_at: v.created_at, updated_at: v.updated_at, ...(fields as BookmarkFields) }
 }
 
 export { isInt, isObject }
