@@ -67,8 +67,7 @@ export default function JournalModule() {
   return (
     <div className="mx-auto max-w-3xl">
       <header className="mb-6">
-        <p className="eyebrow">Reflect</p>
-        <h1 className="display mt-1 text-[2.4rem] leading-tight md:text-[3.2rem]">Journal</h1>
+        <h1 className="display text-[2.4rem] leading-tight md:text-[3.2rem]">Journal</h1>
       </header>
 
       <div className="mb-5 flex flex-wrap items-center gap-2">

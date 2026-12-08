@@ -18,8 +18,7 @@ export function ModulePage({ title, tagline, milestone, icon, features, aside }:
   return (
     <div>
       <header className="mb-8 md:mb-10">
-        <p className="eyebrow">Sanctuary</p>
-        <h1 className="display mt-2 text-[2.4rem] leading-tight md:text-[3.2rem]">{title}</h1>
+        <h1 className="display text-[2.4rem] leading-tight md:text-[3.2rem]">{title}</h1>
         <p className="mt-2 max-w-[48ch] text-ink-2">{tagline}</p>
       </header>
 

@@ -81,8 +81,7 @@ export default function TasksModule() {
   return (
     <div className="mx-auto max-w-3xl">
       <header className="mb-6">
-        <p className="eyebrow">Plan</p>
-        <h1 className="display mt-1 text-[2.4rem] leading-tight md:text-[3.2rem]">Tasks</h1>
+        <h1 className="display text-[2.4rem] leading-tight md:text-[3.2rem]">Tasks</h1>
       </header>
 
       <Segmented
