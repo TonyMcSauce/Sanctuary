@@ -43,14 +43,14 @@ class Unavailable extends Error {}
 class AuthFailed extends Error {}
 /** The server answered, but not with success. The status is shown so a stuck device can be diagnosed. */
 class HttpFailed extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly detail = '') {
     super(`Sync request failed (${status})`)
   }
 }
 
 /** A short, safe description of why a cycle failed. Never includes note content. */
 export function describeFailure(error: unknown): string {
-  if (error instanceof HttpFailed) return `The server answered with status ${error.status}.`
+  if (error instanceof HttpFailed) return `The server answered with status ${error.status}.${error.detail ? ` ${error.detail}` : ''}`
   if (error instanceof Error) return `${error.name}: ${error.message}`.slice(0, 140)
   return 'Unknown error.'
 }
@@ -262,7 +262,10 @@ export class SyncEngine {
       const type = res.headers.get('content-type') ?? ''
       // The app shell answers unknown paths with HTML. That means there is no API here.
       if (!type.includes('application/json') || res.status === 404) throw new Unavailable()
-      if (!res.ok) throw new HttpFailed(res.status)
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { detail?: unknown } | null
+        throw new HttpFailed(res.status, typeof body?.detail === 'string' ? body.detail.slice(0, 160) : '')
+      }
       return (await res.json()) as T
     }
     throw new AuthFailed()
