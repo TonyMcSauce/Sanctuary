@@ -41,6 +41,19 @@ export interface SyncOptions {
 
 class Unavailable extends Error {}
 class AuthFailed extends Error {}
+/** The server answered, but not with success. The status is shown so a stuck device can be diagnosed. */
+class HttpFailed extends Error {
+  constructor(readonly status: number) {
+    super(`Sync request failed (${status})`)
+  }
+}
+
+/** A short, safe description of why a cycle failed. Never includes note content. */
+export function describeFailure(error: unknown): string {
+  if (error instanceof HttpFailed) return `The server answered with status ${error.status}.`
+  if (error instanceof Error) return `${error.name}: ${error.message}`.slice(0, 140)
+  return 'Unknown error.'
+}
 
 /** Keeps one upload well under the server's 6 MB request limit. */
 const MAX_PUSH_BYTES = 2_500_000
@@ -203,8 +216,17 @@ export class SyncEngine {
     }
     this.set({ status: 'syncing', message: null })
     try {
-      let changed = await this.pushAll(db)
+      let changed = false
+      let pushError: unknown = null
+      try {
+        changed = await this.pushAll(db)
+      } catch (error) {
+        // A failed upload must not stop this device from receiving what the cloud has, such as the vault key.
+        if (error instanceof AuthFailed || error instanceof Unavailable || error instanceof TypeError) throw error
+        pushError = error
+      }
       changed = (await this.pullAll(db)) || changed
+      if (pushError) throw pushError
       const stamp = (this.o.now ?? (() => new Date().toISOString()))()
       await setMeta(db, LAST_SYNC, stamp)
       this.failures = 0
@@ -219,7 +241,7 @@ export class SyncEngine {
         this.set({ status: 'offline', message: null })
       } else {
         this.failures++
-        this.set({ status: 'error', message: 'Sync hit a problem and will try again shortly.' })
+        this.set({ status: 'error', message: `Sync hit a problem and will try again shortly. ${describeFailure(error)}` })
         this.schedule(Math.min(300_000, 5_000 * 2 ** this.failures))
       }
     } finally {
@@ -240,7 +262,7 @@ export class SyncEngine {
       const type = res.headers.get('content-type') ?? ''
       // The app shell answers unknown paths with HTML. That means there is no API here.
       if (!type.includes('application/json') || res.status === 404) throw new Unavailable()
-      if (!res.ok) throw new Error(`Sync request failed (${res.status})`)
+      if (!res.ok) throw new HttpFailed(res.status)
       return (await res.json()) as T
     }
     throw new AuthFailed()
