@@ -189,7 +189,7 @@ export function HomePage() {
     <div>
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4 md:mb-10">
         <div>
-          <p className="eyebrow">{formatLongDate(now)}</p>
+          <p className="text-[0.95rem] text-ink-3">{formatLongDate(now)}</p>
           <h1 className="display mt-2 text-[2.6rem] md:text-[3.8rem]">
             {greetingFor(now)}
             {name ? `, ${name}` : ''}

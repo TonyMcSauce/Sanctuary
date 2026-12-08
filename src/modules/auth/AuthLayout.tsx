@@ -13,7 +13,7 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
   return (
     <div className="min-h-dvh">
       <Ambient />
-      <div className="mx-auto grid min-h-dvh max-w-[76rem] items-center gap-12 px-5 py-[calc(2rem+var(--safe-top))] lg:grid-cols-[1.05fr_0.95fr] lg:px-10">
+      <div className="mx-auto grid min-h-dvh max-w-[76rem] items-center gap-12 px-5 py-[calc(2rem+var(--safe-top))] grid-cols-[minmax(0,1fr)] lg:grid-cols-[1.05fr_0.95fr] lg:px-10">
         <motion.section
           className="hidden lg:block"
           initial={{ opacity: 0, y: 14 }}

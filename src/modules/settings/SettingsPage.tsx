@@ -78,8 +78,7 @@ export function SettingsPage() {
   return (
     <div>
       <header className="mb-8 md:mb-10">
-        <p className="eyebrow">Sanctuary</p>
-        <h1 className="display mt-2 text-[2.4rem] leading-tight md:text-[3.2rem]">Settings</h1>
+        <h1 className="display text-[2.4rem] leading-tight md:text-[3.2rem]">Settings</h1>
       </header>
 
       <div className="grid items-start gap-6 lg:grid-cols-2">

@@ -12,8 +12,7 @@ export default function VaultModule() {
     <div className="mx-auto max-w-5xl">
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow">Private</p>
-          <h1 className="display mt-1 text-[2.4rem] md:text-[3.2rem]">Vault</h1>
+          <h1 className="display text-[2.4rem] md:text-[3.2rem]">Vault</h1>
         </div>
         {status === 'unlocked' && <Button variant="glass" icon={<VaultIcon size={18} />} onClick={() => void store.lock()}>Lock now</Button>}
       </header>
