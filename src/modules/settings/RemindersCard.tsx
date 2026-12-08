@@ -26,7 +26,7 @@ export function RemindersCard() {
       <p className="text-[0.92rem] text-ink-2">
         Tasks with a time set remind you with a banner in Sanctuary. If you allow notifications, you will also get a system alert.
       </p>
-      <dl className="mt-4 divide-y divide-line text-[0.9rem]">
+      <dl className="mt-4 divide-y divide-[var(--line)] text-[0.9rem]">
         <div className="flex items-center justify-between py-3">
           <dt className="text-ink-2">Reminders</dt>
           <dd><Button size="sm" variant="glass" role="switch" aria-checked={enabled} onClick={toggle}>{enabled ? 'On' : 'Off'}</Button></dd>

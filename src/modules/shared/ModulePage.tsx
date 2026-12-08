@@ -1,5 +1,6 @@
+import { motion } from 'framer-motion'
 import type { ReactNode } from 'react'
-import { Card, Pill } from '@/ui'
+import { Card, Pill, rise, stagger } from '@/ui'
 import { CheckIcon } from '@/ui/icons'
 
 export interface ModulePageProps {
@@ -18,31 +19,35 @@ export function ModulePage({ title, tagline, milestone, icon, features, aside }:
     <div>
       <header className="mb-8 md:mb-10">
         <p className="eyebrow">Sanctuary</p>
-        <h1 className="display mt-2 text-[2.4rem] leading-tight md:text-[3rem]">{title}</h1>
+        <h1 className="display mt-2 text-[2.4rem] leading-tight md:text-[3.2rem]">{title}</h1>
         <p className="mt-2 max-w-[48ch] text-ink-2">{tagline}</p>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
-        <Card>
+      <div className={aside ? 'grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]' : 'max-w-[52rem]'}>
+        <Card className="relative">
           <div className="relative">
-            <span className="text-ink-3">{icon}</span>
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <h2 className="display text-2xl">Coming in Milestone {milestone}</h2>
-              <Pill>Not built yet</Pill>
+            <div className="flex items-center gap-4">
+              <span className="glass grid size-14 shrink-0 place-items-center rounded-2xl text-accent">{icon}</span>
+              <div className="min-w-0">
+                <h2 className="display text-[1.5rem] leading-tight md:text-[1.75rem]">Coming in Milestone {milestone}</h2>
+                <div className="mt-1.5">
+                  <Pill>Not built yet</Pill>
+                </div>
+              </div>
             </div>
-            <p className="mt-2 text-[0.95rem] text-ink-2">
+            <p className="mt-5 max-w-[52ch] text-[0.95rem] text-ink-2">
               This space is part of the plan and its foundations are in place, but it is not usable yet. Here is what it will offer.
             </p>
-            <ul className="mt-5 grid gap-2.5 sm:grid-cols-2">
+            <motion.ul variants={stagger} initial="hidden" animate="show" className="mt-6 grid gap-2.5 sm:grid-cols-2">
               {features.map((f) => (
-                <li key={f} className="flex items-start gap-2.5 text-[0.92rem]">
-                  <span className="mt-1 shrink-0 text-accent">
-                    <CheckIcon size={14} />
+                <motion.li key={f} variants={rise} className="glass flex items-center gap-3 rounded-2xl px-4 py-3 text-[0.92rem]">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-accent">
+                    <CheckIcon size={13} />
                   </span>
                   <span className="text-ink-2">{f}</span>
-                </li>
+                </motion.li>
               ))}
-            </ul>
+            </motion.ul>
           </div>
         </Card>
         {aside}

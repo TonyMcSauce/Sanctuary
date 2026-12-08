@@ -73,11 +73,11 @@ export function VaultCard() {
       ) : (
         <>
           <p className="text-[0.92rem] text-ink-2">Vault notes are encrypted on this device. Your passphrase and recovery key never leave it.</p>
-          <dl className="mt-4 divide-y divide-line text-[0.9rem]">
+          <dl className="mt-4 divide-y divide-[var(--line)] text-[0.9rem]">
             <div className="flex items-center justify-between gap-4 py-3">
               <dt className="text-ink-2"><label htmlFor="autolock">Lock automatically after</label></dt>
               <dd>
-                <select id="autolock" value={autoLockMinutes} onChange={(e) => store.setAutoLock(Number(e.target.value))} className="hairline h-9 rounded-lg bg-[var(--surface)] px-2.5 font-medium">
+                <select id="autolock" value={autoLockMinutes} onChange={(e) => store.setAutoLock(Number(e.target.value))} className="field-input h-9 rounded-full px-3 font-medium">
                   {AUTO_LOCK_OPTIONS.map((m) => <option key={m} value={m}>{m} {m === 1 ? 'minute' : 'minutes'}</option>)}
                 </select>
               </dd>

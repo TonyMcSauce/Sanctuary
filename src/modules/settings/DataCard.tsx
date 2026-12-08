@@ -61,7 +61,7 @@ export function DataCard() {
       <p className="text-[0.92rem] text-ink-2">
         Your notes, tasks and journal are stored on this device first, so they open instantly and work offline, then sync to your account so your other devices stay up to date. Everything is encrypted in transit and at rest in the cloud. End to end encryption arrives with the private Vault.
       </p>
-      <dl className="mt-4 divide-y divide-line text-[0.9rem]">
+      <dl className="mt-4 divide-y divide-[var(--line)] text-[0.9rem]">
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Sync</dt><dd><Pill tone={info.tone}>{info.label}</Pill></dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Last synced</dt><dd className="font-medium">{sync.lastSyncAt ? new Date(sync.lastSyncAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not yet'}</dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Notes on this device</dt><dd className="font-medium">{notes.filter((n) => !n.deleted_at).length}</dd></div>
@@ -83,7 +83,7 @@ export function DataCard() {
         <Button onClick={backup}>Export a backup</Button>
         {status?.supported && !status.persisted && <Button variant="glass" onClick={protect}>Protect on this device</Button>}
       </div>
-      <div className="mt-6 border-t border-line pt-5">
+      <div className="mt-6 border-t border-[var(--line)] pt-5">
         <p className="text-[0.88rem] font-medium">Remove data from this device</p>
         <p className="mt-1 text-[0.84rem] text-ink-2">
           {safeToRemove ? 'Everything here is safely in your account. You can clear this device, for example before handing it on.' : parked > 0 ? 'Not available yet: some vault text from a sync conflict is still waiting for you. Unlock your vault once so it is saved properly, then try again.' : sync.pending > 0 ? `Not available yet: ${sync.pending} ${sync.pending === 1 ? 'change has' : 'changes have'} not reached your account. Connect and sync first so nothing is lost.` : 'Available once this device has synced with your account.'}
