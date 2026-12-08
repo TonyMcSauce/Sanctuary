@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Field } from '@/ui'
+import { Button, Field, HiddenUsername } from '@/ui'
 import { MIN_PASSPHRASE_LENGTH, type VaultSetup } from './store'
 import { RecoveryKeyPanel } from './RecoveryKeyPanel'
 
@@ -54,6 +54,7 @@ export function SetupFlow({ begin, intro, doneLabel }: { begin: (passphrase: str
 
   return (
     <form onSubmit={next}>
+      <HiddenUsername value="Sanctuary vault" />
       <h2 className="display text-[1.5rem]">Choose a vault passphrase</h2>
       <p className="mt-2 max-w-[52ch] text-[0.95rem] text-ink-2">{intro}</p>
       <div className="mt-5 flex max-w-md flex-col gap-4">

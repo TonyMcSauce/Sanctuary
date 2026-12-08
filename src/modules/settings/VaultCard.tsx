@@ -4,7 +4,7 @@ import { VaultCryptoError } from '@/services/crypto/vault'
 import { useVault } from '@/modules/notes/NotesProvider'
 import { AUTO_LOCK_OPTIONS, MIN_PASSPHRASE_LENGTH } from '@/modules/vault/store'
 import { RecoveryKeyPanel } from '@/modules/vault/RecoveryKeyPanel'
-import { Button, Card, CardHeader, Field, Pill } from '@/ui'
+import { Button, Card, CardHeader, Field, HiddenUsername, Pill } from '@/ui'
 import { VaultIcon } from '@/ui/icons'
 
 type Panel = 'none' | 'passphrase' | 'recovery' | 'show-key' | 'device'
@@ -100,6 +100,7 @@ export function VaultCard() {
           )}
           {panel === 'passphrase' && (
             <form onSubmit={changePassphrase} className="mt-4 flex max-w-md flex-col gap-4">
+              <HiddenUsername value="Sanctuary vault" />
               <Field label="Current passphrase" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
               <Field label="New passphrase" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" hint={`At least ${MIN_PASSPHRASE_LENGTH} characters.`} />
               <div className="flex gap-2">
@@ -110,6 +111,7 @@ export function VaultCard() {
           )}
           {panel === 'device' && (
             <form onSubmit={enableDevice} className="mt-4 flex max-w-md flex-col gap-4">
+              <HiddenUsername value="Sanctuary vault" />
               <p className="text-[0.88rem] text-ink-2">Your device will ask for your fingerprint, face or screen lock. The key that makes this work stays on this device and is never uploaded. Not every browser and device supports it.</p>
               <Field label="Vault passphrase" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
               <div className="flex gap-2">
@@ -120,6 +122,7 @@ export function VaultCard() {
           )}
           {panel === 'recovery' && (
             <form onSubmit={newRecovery} className="mt-4 flex max-w-md flex-col gap-4">
+              <HiddenUsername value="Sanctuary vault" />
               <p className="text-[0.88rem] text-ink-2">Your old recovery key will stop working as soon as you make a new one.</p>
               <Field label="Vault passphrase" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
               <div className="flex gap-2">
