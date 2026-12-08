@@ -40,7 +40,7 @@ describe('token verification', () => {
     const token = new UnsecuredJWT({}).setSubject('user-a').setAudience(PROJECT).setIssuer(`https://securetoken.google.com/${PROJECT}`).setExpirationTime('1h').encode()
     expect((await call('/api/sync/pull', token)).status).toBe(401)
   })
-  it('rejects an HS256 token signed with the public key as a shared secret (algorithm confusion)', async () => {
+  it('rejects an HS256 token signed with an attacker chosen secret (algorithm confusion)', async () => {
     const token = await new SignJWT({}).setProtectedHeader({ alg: 'HS256' }).setSubject('user-a').setAudience(PROJECT).setIssuer(`https://securetoken.google.com/${PROJECT}`).setExpirationTime('1h').sign(new TextEncoder().encode('guessable secret'))
     expect((await call('/api/sync/pull', token)).status).toBe(401)
   })
