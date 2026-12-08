@@ -1,14 +1,13 @@
 import { motion } from 'framer-motion'
 import type { ReactNode } from 'react'
 import { Card, Pill, rise, stagger } from '@/ui'
-import { CheckIcon } from '@/ui/icons'
 
 export interface ModulePageProps {
   title: string
   tagline: string
   milestone: number
   icon: ReactNode
-  features: string[]
+  features: { title: string; body: string }[]
   /** Optional extra card, used for the Vault security explanation. */
   aside?: ReactNode
 }
@@ -37,13 +36,11 @@ export function ModulePage({ title, tagline, milestone, icon, features, aside }:
             <p className="mt-5 max-w-[52ch] text-[0.95rem] text-ink-2">
               This space is part of the plan and its foundations are in place, but it is not usable yet. Here is what it will offer.
             </p>
-            <motion.ul variants={stagger} initial="hidden" animate="show" className="mt-6 grid gap-2.5 sm:grid-cols-2">
+            <motion.ul variants={stagger} initial="hidden" animate="show" className="mt-6 grid gap-3 sm:grid-cols-2">
               {features.map((f) => (
-                <motion.li key={f} variants={rise} className="glass flex items-center gap-3 rounded-2xl px-4 py-3 text-[0.92rem]">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-accent">
-                    <CheckIcon size={13} />
-                  </span>
-                  <span className="text-ink-2">{f}</span>
+                <motion.li key={f.title} variants={rise} className="glass rounded-2xl px-4 py-3.5">
+                  <p className="font-medium">{f.title}</p>
+                  <p className="mt-0.5 text-[0.86rem] leading-snug text-ink-3">{f.body}</p>
                 </motion.li>
               ))}
             </motion.ul>
