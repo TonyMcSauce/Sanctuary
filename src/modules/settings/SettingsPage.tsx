@@ -8,6 +8,9 @@ import { authService, toAuthError } from '@/services/auth'
 import { ACCENTS, Button, Card, CardHeader, Field, Pill, Segmented, cn, springLens, useTheme, type ThemeMode } from '@/ui'
 import { CheckIcon, LogOutIcon, MonitorIcon, MoonIcon, SparkIcon, SunIcon } from '@/ui/icons'
 
+/** Firebase provider id: an exact match on a list entry, not a URL check. */
+const GOOGLE_PROVIDER_ID = 'google.com'
+
 const MODES: { id: ThemeMode; label: string; icon: React.ReactNode }[] = [
   { id: 'system', label: 'System', icon: <MonitorIcon size={18} /> },
   { id: 'light', label: 'Light', icon: <SunIcon size={18} /> },
@@ -96,7 +99,7 @@ export function SettingsPage() {
               </Button>
             </div>
             <Row label="Email status">{user?.emailVerified ? <Pill tone="ok">Verified</Pill> : <Pill tone="warn">Not verified</Pill>}</Row>
-            <Row label="Sign in method">{user?.providerIds.includes('google.com') ? 'Google' : 'Email and password'}</Row>
+            <Row label="Sign in method">{user?.providerIds.some((id) => id === GOOGLE_PROVIDER_ID) ? 'Google' : 'Email and password'}</Row>
             {accountMsg && (
               <p role="status" className={cn('mt-4 text-[0.88rem]', accountMsg.ok ? 'text-ok' : 'text-danger')}>
                 {accountMsg.text}
