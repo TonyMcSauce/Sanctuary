@@ -26,58 +26,84 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /* ------------------------------------------------------------------ */
-/* Design tokens. Flat, warm neutrals with one restrained accent.      */
-/* Components use these names, never raw colours.                      */
+/* Design tokens. Calm neutrals, one accent, and a glass material for  */
+/* the floating layer. Components use these names, never raw colours.  */
 /* ------------------------------------------------------------------ */
 
 :root,
 [data-theme='light'] {
   color-scheme: light;
-  --bg: #e9edf2;
-  --bg-elev: #f7f9fb;
-  --surface: #f7f9fb;
+  --bg: #e5eaf2;
+  --bg-elev: #f4f6fa;
+  --surface: #f4f6fa;
   --surface-strong: #fbfcfd;
-  --line: rgb(14 21 37 / 0.11);
-  --line-strong: rgb(14 21 37 / 0.2);
+  --line: rgb(14 21 37 / 0.1);
+  --line-strong: rgb(14 21 37 / 0.18);
   --ink: #0e1525;
   --ink-2: #455069;
   --ink-3: #5b667e;
   --danger: #b3342b;
   --ok: #23704c;
   --warn: #8f5a00;
-  --shadow-card: none;
+  --shadow-card: 0 1px 2px rgb(14 21 37 / 0.04), 0 10px 28px -18px rgb(14 21 37 / 0.22);
   --shadow-float: 0 24px 60px -24px rgb(14 21 37 / 0.4), 0 2px 8px rgb(14 21 37 / 0.08);
-  --nav-bg: rgb(233 237 242 / 0.86);
+  --nav-bg: rgb(229 234 242 / 0.86);
+
+  /* Glass */
+  --plate: rgb(255 255 255 / 0.66);
+  --plate-strong: rgb(255 255 255 / 0.84);
+  --lg-tint: rgb(255 255 255 / 0.55);
+  --lg-tint-2: rgb(255 255 255 / 0.22);
+  --lg-hi: rgb(255 255 255 / 0.95);
+  --lg-lo: rgb(14 21 37 / 0.1);
+  --lg-sheen: 0.55;
+  --lg-shadow: 0 22px 44px -22px rgb(14 21 37 / 0.38), 0 2px 6px rgb(14 21 37 / 0.06);
+  --lens: rgb(255 255 255 / 0.85);
+  --lens-shadow: 0 6px 16px -6px rgb(14 21 37 / 0.28), inset 0 1px 0 rgb(255 255 255 / 1);
+  --ambient-o: 0.34;
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0d111c;
-  --bg-elev: #141929;
-  --surface: #141929;
-  --surface-strong: #1b2135;
+  --bg: #080c16;
+  --bg-elev: #111627;
+  --surface: #121829;
+  --surface-strong: #1a2036;
   --line: rgb(190 205 255 / 0.1);
   --line-strong: rgb(190 205 255 / 0.2);
-  --ink: #e9ecf4;
-  --ink-2: #9ca6bd;
-  --ink-3: #7c86a0;
+  --ink: #eceff7;
+  --ink-2: #a2abc2;
+  --ink-3: #8089a3;
   --danger: #f28b80;
   --ok: #6fd3a0;
   --warn: #f2b24d;
-  --shadow-card: none;
+  --shadow-card: 0 12px 30px -18px rgb(0 0 0 / 0.7);
   --shadow-float: 0 24px 60px -20px rgb(0 0 0 / 0.8), 0 2px 8px rgb(0 0 0 / 0.4);
-  --nav-bg: rgb(13 17 28 / 0.84);
+  --nav-bg: rgb(8 12 22 / 0.84);
+
+  --plate: rgb(28 36 60 / 0.5);
+  --plate-strong: rgb(32 41 68 / 0.74);
+  --lg-tint: rgb(255 255 255 / 0.09);
+  --lg-tint-2: rgb(255 255 255 / 0.025);
+  --lg-hi: rgb(255 255 255 / 0.4);
+  --lg-lo: rgb(255 255 255 / 0.05);
+  --lg-sheen: 0.14;
+  --lg-shadow: 0 26px 50px -22px rgb(0 0 0 / 0.85), 0 2px 8px rgb(0 0 0 / 0.35);
+  --lens: rgb(255 255 255 / 0.14);
+  --lens-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.3);
+  --ambient-o: 0.42;
 }
 
 /* Accent is set at runtime by ThemeProvider. These are safe defaults. */
 :root {
   --accent: #8a5200;
   --accent-fg: #ffffff;
-  --accent-soft: color-mix(in oklab, var(--accent) 10%, transparent);
+  --accent-soft: color-mix(in oklab, var(--accent) 12%, transparent);
   --accent-line: color-mix(in oklab, var(--accent) 35%, transparent);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --sidebar-w: 0px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @theme inline {
@@ -97,15 +123,16 @@
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --shadow-float: var(--shadow-float);
-  --font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Schibsted Grotesk Variable', ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Apple devices get SF Pro. Everything else gets Schibsted Grotesk, so the feel travels. */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Schibsted Grotesk Variable', ui-sans-serif, 'Segoe UI', Roboto, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Schibsted Grotesk Variable', ui-sans-serif, 'Segoe UI', Roboto, sans-serif;
   --font-prose: 'Literata Variable', 'Iowan Old Style', Georgia, serif;
-  /* One shape language: tight controls, slightly softer panels, generous sheets. */
-  --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.625rem;
-  --radius-2xl: 0.875rem;
-  --radius-3xl: 1.25rem;
+  /* Continuous, generous corners, as on Apple platforms. */
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.75rem;
 }
 
 @layer base {
@@ -134,7 +161,7 @@
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
-    border-radius: 10px;
+    border-radius: 12px;
   }
 
   button {
@@ -144,28 +171,72 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Surfaces. Solid and quiet. Glass is reserved for navigation.        */
+/* Surfaces.                                                           */
+/*  .glass         a quiet plate for content: legible, softly frosted  */
+/*  .lg, .glass-strong, .glass-nav                                     */
+/*                 liquid glass for the floating layer: it refracts    */
+/*                 what sits behind it, catches light on its top edge, */
+/*                 and has a rim that fades at the corners.            */
 /* ------------------------------------------------------------------ */
 
 @layer components {
   .glass {
-    background: var(--surface);
+    background: var(--plate);
     border: 1px solid var(--line);
-    box-shadow: var(--shadow-card);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    backdrop-filter: blur(18px) saturate(1.5);
+    box-shadow: inset 0 1px 0 var(--lg-hi), var(--shadow-card);
   }
 
-  .glass-strong {
-    background: var(--surface-strong);
-    border: 1px solid var(--line-strong);
-    box-shadow: var(--shadow-float);
-  }
-
-  /* The one place translucency is used: navigation floating over content. */
+  .lg,
+  .glass-strong,
   .glass-nav {
-    background: var(--nav-bg);
-    -webkit-backdrop-filter: blur(22px) saturate(1.6);
-    backdrop-filter: blur(22px) saturate(1.6);
-    border-color: var(--line);
+    position: relative;
+    isolation: isolate;
+    background: linear-gradient(135deg, var(--lg-tint), var(--lg-tint-2));
+    -webkit-backdrop-filter: blur(24px) saturate(1.9) brightness(1.04);
+    backdrop-filter: blur(24px) saturate(1.9) brightness(1.04);
+    box-shadow: var(--lg-shadow), inset 0 1px 0 var(--lg-hi), inset 0 -1px 0 var(--lg-lo);
+  }
+  .glass-strong {
+    background: linear-gradient(135deg, var(--plate-strong), var(--plate));
+  }
+
+  /* Rim light: a one pixel gradient edge that glows at the top left and bottom right. */
+  .lg::before,
+  .glass-strong::before,
+  .glass-nav::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background: linear-gradient(145deg, var(--lg-hi), transparent 32%, transparent 68%, var(--lg-hi));
+    opacity: 0.9;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+  /* Soft sheen where light would hit the glass first. */
+  .lg::after,
+  .glass-strong::after,
+  .glass-nav::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(130% 90% at 8% -10%, rgb(255 255 255 / var(--lg-sheen)), transparent 55%);
+  }
+
+  /* The sliding selection under the active navigation item. */
+  .lens {
+    background: var(--lens);
+    box-shadow: var(--lens-shadow);
+    border-radius: inherit;
   }
 
   .hairline {
@@ -174,17 +245,64 @@
 
   .display {
     font-family: var(--font-display);
-    letter-spacing: -0.035em;
+    letter-spacing: -0.032em;
     font-weight: 700;
-    line-height: 1.05;
+    line-height: 1.06;
   }
 
   .eyebrow {
-    font-size: 0.86rem;
+    font-size: 0.88rem;
     font-weight: 500;
     color: var(--ink-3);
   }
+
+  /* Primary action: a lit, slightly domed accent, not a flat block. */
+  .btn-accent {
+    background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 86%, white), var(--accent));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.38),
+      inset 0 -1px 0 rgb(0 0 0 / 0.12),
+      0 8px 18px -8px color-mix(in oklab, var(--accent) 75%, transparent);
+  }
 }
+
+/* ------------------------------------------------------------------ */
+/* Ambient light. Three soft pools of the accent colour drifting very  */
+/* slowly behind everything, so the glass has something to refract.    */
+/* ------------------------------------------------------------------ */
+
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ambient i {
+  position: absolute;
+  border-radius: 50%;
+  opacity: var(--ambient-o);
+  will-change: transform;
+}
+.ambient i:nth-child(1) {
+  width: 62vmax; height: 62vmax; left: -18vmax; top: -24vmax;
+  background: radial-gradient(closest-side, var(--accent), transparent);
+  animation: drift-a 52s ease-in-out infinite alternate;
+}
+.ambient i:nth-child(2) {
+  width: 58vmax; height: 58vmax; right: -20vmax; bottom: -26vmax;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 35%, #4f7dff), transparent);
+  animation: drift-b 68s ease-in-out infinite alternate;
+}
+.ambient i:nth-child(3) {
+  width: 40vmax; height: 40vmax; left: 38%; top: 30%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 30%, #9a6bff), transparent);
+  opacity: calc(var(--ambient-o) * 0.55);
+  animation: drift-c 80s ease-in-out infinite alternate;
+}
+@keyframes drift-a { to { transform: translate3d(14vmax, 10vmax, 0) scale(1.12); } }
+@keyframes drift-b { to { transform: translate3d(-16vmax, -8vmax, 0) scale(0.92); } }
+@keyframes drift-c { to { transform: translate3d(-12vmax, 12vmax, 0) scale(1.18); } }
 
 @keyframes shimmer {
   0% { background-position: -200% 0; }
@@ -195,7 +313,7 @@
   background: linear-gradient(100deg, var(--line) 30%, var(--line-strong) 50%, var(--line) 70%);
   background-size: 200% 100%;
   animation: shimmer 1.8s linear infinite;
-  border-radius: 12px;
+  border-radius: 16px;
 }
 
 @keyframes breathe {
@@ -223,6 +341,19 @@
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* People who ask for less transparency, and browsers without backdrop blur, get solid surfaces. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .lg, .glass-strong, .glass-nav {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--surface-strong);
+  }
+  .ambient { display: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass, .lg, .glass-strong, .glass-nav { background: var(--surface-strong); }
 }
 
 /* Notes editor content. Typography only; colours come from the tokens. */

@@ -23,7 +23,7 @@ export const ACCENTS: AccentOption[] = [
 
 const MODE_KEY = 'sanctuary:theme'
 const ACCENT_KEY = 'sanctuary:accent'
-const THEME_COLOR = { light: '#e9edf2', dark: '#0d111c' } as const
+const THEME_COLOR = { light: '#e5eaf2', dark: '#080c16' } as const
 
 interface ThemeContextValue {
   mode: ThemeMode

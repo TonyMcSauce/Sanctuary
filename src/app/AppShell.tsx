@@ -1,7 +1,7 @@
 import { LayoutGroup, motion } from 'framer-motion'
 import { useCallback, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
-import { Button, LogoMark, Pill, Sheet, Wordmark, cn } from '@/ui'
+import { Ambient, Button, LogoMark, Pill, Sheet, Wordmark, cn, springLens } from '@/ui'
 import {
   CheckIcon,
   CloudIcon,
@@ -56,16 +56,16 @@ function SidebarLink({ item, collapsed }: { item: NavItem; collapsed: boolean })
       title={collapsed ? item.label : undefined}
       className={({ isActive }) =>
         cn(
-          'relative flex h-10 items-center gap-3.5 rounded-lg px-3 text-[0.93rem] font-medium transition-colors',
+          'relative flex h-11 items-center gap-3.5 rounded-2xl px-3.5 text-[0.93rem] font-medium transition-colors duration-200',
           collapsed && 'justify-center px-0',
-          isActive ? 'text-ink font-semibold' : 'text-ink-2 hover:text-ink',
+          isActive ? 'text-ink' : 'text-ink-2 hover:text-ink',
         )
       }
     >
       {({ isActive }) => (
         <>
-          {isActive && <span aria-hidden className="absolute -left-3 top-2 bottom-2 w-[3px] rounded-r-full bg-accent" />}
-          <span className={cn('relative z-10', isActive && 'text-accent')}>{item.icon}</span>
+          {isActive && <motion.span layoutId="side-lens" aria-hidden className="lens absolute inset-0" transition={springLens} />}
+          <span className={cn('relative z-10 transition-colors duration-200', isActive && 'text-accent')}>{item.icon}</span>
           {!collapsed && <span className="relative z-10">{item.label}</span>}
         </>
       )}
@@ -78,8 +78,8 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
   const initial = (user?.displayName ?? user?.email ?? '?').charAt(0).toUpperCase()
   return (
     <aside
-      className="fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-line bg-bg-elev p-3 transition-[width] duration-300 ease-out md:flex"
-      style={{ width: collapsed ? 72 : 264 }}
+      className="lg fixed bottom-3 left-3 top-3 z-30 hidden flex-col rounded-[2rem] p-3 transition-[width] duration-500 ease-[var(--ease-out)] md:flex"
+      style={{ width: collapsed ? 76 : 252 }}
       aria-label="Primary"
     >
       <div className={cn('flex h-14 items-center', collapsed ? 'justify-center' : 'px-2')}>
@@ -91,19 +91,19 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
             <SidebarLink key={item.to} item={item} collapsed={collapsed} />
           ))}
         </nav>
-        <div className="flex flex-col gap-1 border-t border-line pt-3">
+        <div className="flex flex-col gap-1 border-t border-[var(--line)] pt-3">
           <SidebarLink item={SETTINGS_ITEM} collapsed={collapsed} />
           <button
             onClick={onToggle}
             title={`${collapsed ? 'Expand' : 'Collapse'} sidebar (Ctrl or Cmd + B)`}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className={cn('flex h-10 items-center gap-3.5 rounded-lg px-3 text-[0.93rem] font-medium text-ink-2 transition-colors hover:bg-[var(--line)] hover:text-ink', collapsed && 'justify-center px-0')}
+            className={cn('flex h-11 items-center gap-3.5 rounded-2xl px-3.5 text-[0.93rem] font-medium text-ink-2 transition-colors hover:bg-[var(--line)] hover:text-ink', collapsed && 'justify-center px-0')}
           >
             <SidebarIcon />
             {!collapsed && <span>Collapse</span>}
           </button>
           <div className={cn('mt-1 flex items-center gap-3 rounded-2xl p-2', collapsed && 'justify-center')}>
-            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--line)] text-sm font-semibold text-ink">{initial}</span>
+            <span className="btn-accent grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold text-accent-fg">{initial}</span>
             {!collapsed && (
               <span className="min-w-0 text-[0.82rem] leading-tight">
                 <span className="block truncate font-medium">{user?.displayName ?? 'Your account'}</span>
@@ -120,26 +120,17 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
 function BottomNav() {
   if (useMatch('/notes/:noteId')) return null
   return (
-    <nav
-      aria-label="Primary"
-      className="glass-nav fixed inset-x-0 bottom-0 z-30 border-t pb-[var(--safe-bottom)] md:hidden"
-    >
+    <nav aria-label="Primary" className="lg fixed inset-x-3 bottom-[calc(0.75rem+var(--safe-bottom))] z-30 mx-auto max-w-md rounded-full p-1.5 md:hidden">
       <LayoutGroup id="bottom">
-        <ul className="mx-auto grid max-w-md grid-cols-5">
+        <ul className="grid grid-cols-5 gap-0.5">
           {BOTTOM_NAV.map((item) => (
             <li key={item.to}>
-              <NavLink to={item.to} end={item.end} className="relative flex h-16 flex-col items-center justify-center gap-1">
+              <NavLink to={item.to} end={item.end} className="relative flex h-14 flex-col items-center justify-center gap-0.5 rounded-full">
                 {({ isActive }) => (
                   <>
-                    {isActive && (
-                      <motion.span
-                        layoutId="bottom-active"
-                        className="absolute inset-x-5 top-0 h-0.5 rounded-full bg-accent"
-                        transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                      />
-                    )}
-                    <span className={cn('relative transition-colors', isActive ? 'text-accent' : 'text-ink-3')}>{item.icon}</span>
-                    <span className={cn('relative text-[0.68rem] font-medium', isActive ? 'text-ink' : 'text-ink-3')}>{item.label}</span>
+                    {isActive && <motion.span layoutId="bottom-lens" aria-hidden className="lens absolute inset-0" transition={springLens} />}
+                    <span className={cn('relative transition-colors duration-200', isActive ? 'text-accent' : 'text-ink-3')}>{item.icon}</span>
+                    <span className={cn('relative text-[0.64rem] font-medium transition-colors duration-200', isActive ? 'text-ink' : 'text-ink-3')}>{item.label}</span>
                   </>
                 )}
               </NavLink>
@@ -268,30 +259,31 @@ function CreateFab() {
         aria-label="Create"
         onClick={() => setOpen(true)}
         animate={{ y: hidden ? 96 : 0, opacity: hidden ? 0 : 1 }}
-        whileTap={{ scale: 0.92 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+        whileTap={{ scale: 0.9 }}
+        whileHover={{ scale: 1.06 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 28 }}
         tabIndex={hidden ? -1 : 0}
-        className={cn('fixed bottom-[calc(5.25rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-2xl bg-accent text-accent-fg shadow-[0_8px_20px_-6px_rgb(0_0_0/0.4)] md:bottom-8 md:right-8', inNote && 'max-md:hidden')}
+        className={cn('btn-accent fixed bottom-[calc(6.4rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-full text-accent-fg md:bottom-8 md:right-8', inNote && 'max-md:hidden')}
       >
         <PlusIcon size={26} />
       </motion.button>
       <Sheet open={open} onClose={close} title="Create">
         <ul className="flex flex-col gap-2">
           <li>
-            <button onClick={newNote} className="hairline flex w-full items-center gap-3 rounded-xl p-3.5 text-left hover:border-[var(--line-strong)]">
-              <span className="text-accent"><NotesIcon /></span>
+            <button onClick={newNote} className="glass flex w-full items-center gap-3.5 rounded-2xl p-3 text-left transition-transform duration-200 active:scale-[0.98]">
+              <span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent"><NotesIcon /></span>
               <span className="flex-1 font-medium">New note</span>
             </button>
           </li>
           <li>
-            <button onClick={() => go('/tasks?add=1')} className="hairline flex w-full items-center gap-3 rounded-xl p-3.5 text-left hover:border-[var(--line-strong)]">
-              <span className="text-accent"><TasksIcon /></span>
+            <button onClick={() => go('/tasks?add=1')} className="glass flex w-full items-center gap-3.5 rounded-2xl p-3 text-left transition-transform duration-200 active:scale-[0.98]">
+              <span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent"><TasksIcon /></span>
               <span className="flex-1 font-medium">New task</span>
             </button>
           </li>
           <li>
-            <button onClick={() => go('/journal')} className="hairline flex w-full items-center gap-3 rounded-xl p-3.5 text-left hover:border-[var(--line-strong)]">
-              <span className="text-accent"><JournalIcon /></span>
+            <button onClick={() => go('/journal')} className="glass flex w-full items-center gap-3.5 rounded-2xl p-3 text-left transition-transform duration-200 active:scale-[0.98]">
+              <span className="grid size-10 place-items-center rounded-xl bg-accent-soft text-accent"><JournalIcon /></span>
               <span className="flex-1 font-medium">Journal entry</span>
             </button>
           </li>
@@ -338,18 +330,19 @@ export function AppShell() {
   const { user } = useAuth()
   return (
     <NotesProvider key={user?.uid} uid={user?.uid ?? 'anonymous'}>
-    <div style={{ ['--sidebar-w' as string]: collapsed ? '72px' : '264px' }}>
+    <div style={{ ['--sidebar-w' as string]: collapsed ? '88px' : '264px' }}>
+      <Ambient />
       <Sidebar collapsed={collapsed} onToggle={toggle} />
-      <main className="md:pl-[var(--sidebar-w)] md:transition-[padding] md:duration-300">
+      <main className="md:pl-[var(--sidebar-w)] md:transition-[padding] md:duration-500 md:ease-[var(--ease-out)]">
         <div className={cn('mx-auto w-full px-5 md:px-8 md:pt-8', wide ? 'max-w-none pb-4 md:pb-4' : 'max-w-[72rem] pb-36 md:px-12 md:pb-24 md:pt-12')}>
           <MobileTopBar />
           <VerifyBanner />
           {/* Enter only: an exit animation would re-render the new route inside the old one. */}
           <motion.div
             key={location.pathname}
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ type: 'spring', stiffness: 300, damping: 32 }}
           >
             <Outlet />
           </motion.div>
