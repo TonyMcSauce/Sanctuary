@@ -117,8 +117,33 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
   )
 }
 
-function BottomNav() {
+const isTypingTarget = (el: Element | null) =>
+  !!el && (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file'].includes(el.type)) || (el instanceof HTMLElement && el.isContentEditable))
+
+/** True while a text field is focused. On a phone the keyboard is then open and the floating bars would sit on top of the text. */
+function useTyping(): boolean {
+  const [typing, setTyping] = useState(false)
+  useEffect(() => {
+    let timer: number | undefined
+    // Moving between two fields fires focusout then focusin, so look again after the dust settles.
+    const check = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setTyping(isTypingTarget(document.activeElement)), 60)
+    }
+    document.addEventListener('focusin', check)
+    document.addEventListener('focusout', check)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('focusin', check)
+      document.removeEventListener('focusout', check)
+    }
+  }, [])
+  return typing
+}
+
+function BottomNav({ typing }: { typing: boolean }) {
   if (useMatch('/notes/:noteId')) return null
+  if (typing) return null
   return (
     <nav aria-label="Primary" className="lg fixed inset-x-3 bottom-[calc(0.75rem+var(--safe-bottom))] z-30 mx-auto max-w-md rounded-full p-1.5 md:hidden">
       <LayoutGroup id="bottom">
@@ -237,7 +262,7 @@ function useScrollingDown(): boolean {
   return down
 }
 
-function CreateFab() {
+function CreateFab({ typing }: { typing: boolean }) {
   const store = useNotesStore()
   const navigate = useNavigate()
   const inNote = !!useMatch('/notes/:noteId')
@@ -265,7 +290,7 @@ function CreateFab() {
         tabIndex={hidden ? -1 : 0}
         aria-hidden={hidden || undefined}
         // While hidden it slides over the bottom tabs. It must not catch taps meant for them.
-        className={cn(hidden && 'pointer-events-none', 'btn-accent fixed bottom-[calc(6.4rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-full text-accent-fg md:bottom-8 md:right-8', inNote && 'max-md:hidden')}
+        className={cn(hidden && 'pointer-events-none', 'btn-accent fixed bottom-[calc(6.4rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-full text-accent-fg md:bottom-8 md:right-8', (inNote || typing) && 'max-md:hidden')}
       >
         <PlusIcon size={26} />
       </motion.button>
@@ -329,6 +354,7 @@ export function AppShell() {
   }, [toggle, navigate])
 
   const wide = location.pathname.startsWith('/notes')
+  const typing = useTyping()
   const { user } = useAuth()
   return (
     <NotesProvider key={user?.uid} uid={user?.uid ?? 'anonymous'}>
@@ -350,8 +376,8 @@ export function AppShell() {
           </motion.div>
         </div>
       </main>
-      <BottomNav />
-      <CreateFab />
+      <BottomNav typing={typing} />
+      <CreateFab typing={typing} />
       <RemindersHost />
     </div>
     </NotesProvider>
