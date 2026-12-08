@@ -21,5 +21,8 @@
     }
   ],
   // Public identifier of the Firebase project. Sign in tokens must be issued for it.
-  "vars": { "FIREBASE_PROJECT_ID": "sanctuary-cd469" }
+  "vars": { "FIREBASE_PROJECT_ID": "sanctuary-cd469" },
+  // Caps /api at 240 requests a minute per IP address (see worker/limit.ts). Normal syncing uses a
+  // small fraction of that, so only floods and guessing hit the limit.
+  "ratelimits": [{ "name": "API_LIMITER", "namespace_id": "1001", "simple": { "limit": 240, "period": 60 } }]
 }
