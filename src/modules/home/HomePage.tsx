@@ -158,6 +158,62 @@ function TaskLines({ tasks, empty, today, compact }: { tasks: Task[]; empty: Rea
   )
 }
 
+const HIDE_KEY = 'sanctuary:hide-getting-started'
+
+/** A short, honest checklist for a brand new space. It disappears once everything is done. */
+function GettingStarted({ steps }: { steps: { label: string; hint: string; to: string; done: boolean }[] }) {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(HIDE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const left = steps.filter((s) => !s.done).length
+  if (hidden || left === 0) return null
+  return (
+    <Card>
+      <CardHeader
+        icon={<SparkIcon size={18} />}
+        title="Make it yours"
+        action={
+          <button
+            className="text-[0.86rem] font-medium text-ink-3 hover:text-ink"
+            onClick={() => {
+              setHidden(true)
+              try {
+                localStorage.setItem(HIDE_KEY, '1')
+              } catch {
+                /* private mode: hiding for this visit is enough */
+              }
+            }}
+          >
+            Hide
+          </button>
+        }
+      />
+      <p className="mb-3 text-[0.92rem] text-ink-2">
+        {left === steps.length ? 'Three small steps to settle in. Each one takes less than a minute.' : `${left} ${left === 1 ? 'step' : 'steps'} left.`}
+      </p>
+      <ul className="-mx-2 flex flex-col gap-0.5">
+        {steps.map((st) => (
+          <li key={st.label}>
+            <Link to={st.to} className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-[var(--accent-soft)]">
+              <span className={`grid size-6 shrink-0 place-items-center rounded-full border-[1.5px] ${st.done ? 'border-accent bg-accent text-accent-fg' : 'border-[var(--line-strong)]'}`}>
+                {st.done && <CheckIcon size={13} />}
+              </span>
+              <span className="min-w-0">
+                <span className={`block font-medium ${st.done ? 'text-ink-3 line-through' : ''}`}>{st.label}</span>
+                {!st.done && <span className="block text-[0.82rem] text-ink-3">{st.hint}</span>}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
 function Stat({ value, label, warn }: { value: number; label: string; warn?: boolean }) {
   return (
     <div className="glass rounded-2xl px-4 py-3 md:px-5 md:py-4">
@@ -208,6 +264,15 @@ export function HomePage() {
         </motion.dl>
 
         <div className="flex min-w-0 flex-col gap-6">
+          <motion.div variants={rise} className="empty:hidden">
+            <GettingStarted
+              steps={[
+                { label: 'Write your first note', hint: 'Use Quick note below, or open Notes.', to: '/notes', done: noteCount > 0 },
+                { label: 'Plan a task', hint: 'Give it a day and it will show up here.', to: '/tasks', done: tasks.some(isLive) },
+                { label: 'Write a journal entry', hint: 'A few honest lines about today.', to: '/journal', done: journal.some((j) => !j.deleted_at) },
+              ]}
+            />
+          </motion.div>
           <motion.div variants={rise}>
             <Card className="md:p-7">
               <CardHeader icon={<NotesIcon size={18} />} title="Quick note" action={<Link to="/notes" className="text-[0.86rem] font-medium text-accent">Open notes</Link>} />
