@@ -263,7 +263,9 @@ function CreateFab() {
         whileHover={{ scale: 1.06 }}
         transition={{ type: 'spring', stiffness: 420, damping: 28 }}
         tabIndex={hidden ? -1 : 0}
-        className={cn('btn-accent fixed bottom-[calc(6.4rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-full text-accent-fg md:bottom-8 md:right-8', inNote && 'max-md:hidden')}
+        aria-hidden={hidden || undefined}
+        // While hidden it slides over the bottom tabs. It must not catch taps meant for them.
+        className={cn(hidden && 'pointer-events-none', 'btn-accent fixed bottom-[calc(6.4rem+var(--safe-bottom))] right-5 z-30 grid size-14 place-items-center rounded-full text-accent-fg md:bottom-8 md:right-8', inNote && 'max-md:hidden')}
       >
         <PlusIcon size={26} />
       </motion.button>
