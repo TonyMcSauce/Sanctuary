@@ -1,51 +1,44 @@
-import { Link } from 'react-router-dom'
-import { ModulePage } from '@/modules/shared/ModulePage'
-import { Card, CardHeader } from '@/ui'
-import { LibraryIcon, NotesIcon, VaultIcon } from '@/ui/icons'
+import { motion } from 'framer-motion'
+import { Card, CardHeader, Pill, rise, stagger } from '@/ui'
+import { LibraryIcon } from '@/ui/icons'
+import { BookmarksSection } from './bookmarks/BookmarksSection'
 
-const FEATURES = [
+const PLANNED = [
   { title: 'PDFs and documents', body: 'Keep the files you refer to in one place, ready to open.' },
   { title: 'Images and attachments', body: 'Save photos and screenshots, and attach them to your notes.' },
-  { title: 'Bookmarks', body: 'Hold on to pages worth returning to, with a note on why.' },
-  { title: 'Folders and tags', body: 'Organise the way you already think.' },
-  { title: 'Search', body: 'Find a document by its name or the words inside it.' },
-  { title: 'Previews', body: 'Glance at a file without leaving the page.' },
+  { title: 'Folders and tags', body: 'Organise files the way you already think.' },
+  { title: 'Search and previews', body: 'Find a document by its name or the words inside it, and glance at it without leaving the page.' },
   { title: 'Personal records', body: 'Important papers, kept together and easy to find.' },
   { title: 'Reference material', body: 'The things you look up again and again.' },
 ]
 
-const TODAY = [
-  { to: '/notes', icon: <NotesIcon size={18} />, title: 'Notes', body: 'Write and organise anything with folders and tags.' },
-  { to: '/vault', icon: <VaultIcon size={18} />, title: 'Vault', body: 'Keep sensitive notes encrypted on your device.' },
-]
-
 export function LibraryPage() {
   return (
-    <ModulePage
-      title="Library"
-      tagline="Documents, images and reference material, kept close and easy to find."
-      milestone={6}
-      icon={<LibraryIcon size={28} />}
-      features={FEATURES}
-      aside={
-        <Card>
-          <CardHeader icon={<NotesIcon size={18} />} title="Until then" />
-          <p className="mb-3 text-[0.92rem] text-ink-2">Two places in Sanctuary already hold your writing and your private things.</p>
-          <ul className="-mx-2 flex flex-col gap-0.5">
-            {TODAY.map((t) => (
-              <li key={t.to}>
-                <Link to={t.to} className="flex items-start gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-[var(--accent-soft)]">
-                  <span className="mt-0.5 text-accent">{t.icon}</span>
-                  <span>
-                    <span className="block font-medium">{t.title}</span>
-                    <span className="block text-[0.84rem] text-ink-3">{t.body}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      }
-    />
+    <div>
+      <header className="mb-8 md:mb-10">
+        <h1 className="display text-[2.4rem] leading-tight md:text-[3.2rem]">Library</h1>
+        <p className="mt-2 max-w-[48ch] text-ink-2">Documents, images and reference material, kept close and easy to find.</p>
+      </header>
+
+      <motion.div variants={stagger} initial="hidden" animate="show" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <motion.div variants={rise} className="min-w-0">
+          <BookmarksSection />
+        </motion.div>
+        <motion.div variants={rise} className="min-w-0">
+          <Card>
+            <CardHeader icon={<LibraryIcon size={18} />} title="Still to come" action={<Pill>Not built yet</Pill>} />
+            <p className="mb-3 text-[0.9rem] text-ink-2">Bookmarks are ready to use. These parts of the Library arrive in Milestone 6.</p>
+            <ul className="flex flex-col gap-2">
+              {PLANNED.map((f) => (
+                <li key={f.title} className="glass rounded-2xl px-4 py-3">
+                  <p className="font-medium">{f.title}</p>
+                  <p className="mt-0.5 text-[0.86rem] leading-snug text-ink-3">{f.body}</p>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </motion.div>
+      </motion.div>
+    </div>
   )
 }

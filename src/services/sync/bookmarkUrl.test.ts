@@ -8,9 +8,11 @@ describe('bookmark addresses', () => {
     expect(normalizeBookmarkUrl('http://example.com/x')).toBe('http://example.com/x')
   })
 
-  it('encodes a pasted space instead of storing it raw', () => {
-    expect(normalizeBookmarkUrl('https://example.com/a b')).toBe('https://example.com/a%20b')
+  it('refuses phrases with spaces and bare words instead of repairing them', () => {
+    for (const bad of ['not a link', 'https://example.com/a b', 'hello', 'a b.com']) expect(normalizeBookmarkUrl(bad)).toBeNull()
     expect(isSafeBookmarkUrl('https://example.com/a b')).toBe(false)
+    expect(normalizeBookmarkUrl('localhost')).toBe('https://localhost/')
+    expect(normalizeBookmarkUrl('127.0.0.1:8080/x')).toBe('https://127.0.0.1:8080/x')
   })
 
   it('treats a host with a port as an address, not a scheme', () => {
