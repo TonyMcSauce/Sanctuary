@@ -16,7 +16,7 @@ const doc = (t: string): DocJSON => ({ type: 'doc', content: [{ type: 'paragraph
 let cloud: D1Database
 let keys: Awaited<ReturnType<typeof createKeys>>
 let online = true
-let apiMode: 'api' | 'html' = 'api'
+let apiMode: 'api' | 'html' | 'pull500' = 'api'
 const opened: (NotesStore | TasksStore | BookmarksStore)[] = []
 
 async function device(name: string, uid = 'user-a') {
@@ -40,6 +40,7 @@ async function device(name: string, uid = 'user-a') {
     isOnline: () => online,
     fetchFn: (async (path: string, init: RequestInit) => {
       if (apiMode === 'html') return new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })
+      if (apiMode === 'pull500' && path.startsWith('/api/sync/pull')) return new Response('{"error":"server_error"}', { status: 500, headers: { 'content-type': 'application/json' } })
       return handleApi(new Request(`https://x.test${path}`, init), cloud, verify)
     }) as typeof fetch,
   })
@@ -325,3 +326,14 @@ describe('bookmarks across devices', () => {
   })
 })
 
+describe('failure reason', () => {
+  it('shows which status the server answered with', async () => {
+    const a = await device('phone')
+    apiMode = 'pull500'
+    await a.sync()
+    const snap = a.engine.getSnapshot()
+    expect(snap.status).toBe('error')
+    expect(snap.message).toContain('status 500')
+    a.engine.stop()
+  })
+})
