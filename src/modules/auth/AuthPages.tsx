@@ -1,17 +1,65 @@
+import { AnimatePresence, motion } from 'framer-motion'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/app/AuthProvider'
 import { Button, Field } from '@/ui'
-import { AlertIcon, CheckIcon, GoogleIcon, MailIcon } from '@/ui/icons'
+import { AlertIcon, GoogleIcon, MailIcon } from '@/ui/icons'
 import { authService, toAuthError } from '@/services/auth'
 import { AuthLayout } from './AuthLayout'
+import { StatusPanel } from './StatusPanel'
 
 function FormError({ message }: { message: string }) {
-  if (!message) return null
   return (
-    <div role="alert" className="mb-4 flex items-start gap-2.5 rounded-2xl bg-[color-mix(in_oklab,var(--danger)_12%,transparent)] p-3.5 text-[0.88rem] text-danger">
-      <AlertIcon size={18} className="mt-0.5 shrink-0" />
-      <span>{message}</span>
+    <AnimatePresence initial={false}>
+      {message && (
+        <motion.div
+          key={message}
+          role="alert"
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: 'auto' }}
+          exit={{ opacity: 0, height: 0 }}
+          transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          className="overflow-hidden"
+        >
+          <div className="flex items-start gap-2.5 rounded-2xl bg-[color-mix(in_oklab,var(--danger)_12%,transparent)] p-3.5 text-[0.88rem] text-danger">
+            <AlertIcon size={18} className="mt-0.5 shrink-0" />
+            <span>{message}</span>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}
+
+/** A plain length and variety check. It guides people; it does not promise safety. */
+function strengthOf(pw: string): 0 | 1 | 2 | 3 {
+  if (!pw) return 0
+  if (pw.length < 8) return 1
+  const varied = /[a-z]/i.test(pw) && /[^a-z]/i.test(pw)
+  return pw.length >= 12 || (pw.length >= 10 && varied) ? 3 : 2
+}
+
+function StrengthMeter({ password }: { password: string }) {
+  const level = strengthOf(password)
+  if (level === 0) return null
+  const label = ['', 'Keep going, 8 characters or more', 'Good, longer is stronger', 'Strong'][level]
+  const color = level === 1 ? 'var(--warn)' : 'var(--ok)'
+  return (
+    <div className="-mt-1.5" aria-live="polite">
+      <div className="flex gap-1.5" aria-hidden>
+        {[1, 2, 3].map((i) => (
+          <span key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--line)]">
+            <motion.span
+              className="block h-full rounded-full"
+              style={{ background: color }}
+              initial={false}
+              animate={{ width: level >= i ? '100%' : '0%' }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            />
+          </span>
+        ))}
+      </div>
+      <p className="mt-1.5 text-[0.8rem] text-ink-3">{label}</p>
     </div>
   )
 }
@@ -19,9 +67,9 @@ function FormError({ message }: { message: string }) {
 function Divider() {
   return (
     <div className="my-5 flex items-center gap-3 text-[0.78rem] uppercase tracking-widest text-ink-3">
-      <span className="h-px flex-1 bg-line" />
+      <span className="h-px flex-1 bg-[var(--line)]" />
       or
-      <span className="h-px flex-1 bg-line" />
+      <span className="h-px flex-1 bg-[var(--line)]" />
     </div>
   )
 }
@@ -153,7 +201,8 @@ export function SignupPage() {
         <FormError message={error} />
         <Field label="Your name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="What should we call you?" />
         <Field label="Email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" leading={<MailIcon size={18} />} required />
-        <Field label="Password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" hint="Use a phrase you will remember. Longer is stronger." required />
+        <Field label="Password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" required />
+        <StrengthMeter password={password} />
         <Field label="Confirm password" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={mismatch} required />
         <Button type="submit" size="lg" block loading={busy}>
           Create account
@@ -176,13 +225,16 @@ export function ResetPage() {
   let body: ReactNode
   if (sent) {
     body = (
-      <div className="flex flex-col items-center gap-3 py-2 text-center">
-        <span className="grid size-14 place-items-center rounded-full bg-[color-mix(in_oklab,var(--ok)_16%,transparent)] text-ok">
-          <CheckIcon size={26} />
-        </span>
-        <p className="font-medium">Check your inbox</p>
-        <p className="text-[0.92rem] text-ink-2">If an account exists for {email}, a reset link is on its way. It can take a minute to arrive.</p>
-      </div>
+      <StatusPanel
+        tone="ok"
+        title="Check your inbox"
+        body={<>If an account exists for {email}, a reset link is on its way. It can take a minute to arrive.</>}
+        action={
+          <button type="button" onClick={() => setSent(false)} className="text-[0.88rem] font-medium text-accent hover:underline">
+            Use a different email
+          </button>
+        }
+      />
     )
   } else {
     body = (

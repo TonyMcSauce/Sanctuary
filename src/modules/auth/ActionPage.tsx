@@ -3,24 +3,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/app/AuthProvider'
 import { authService, toAuthError } from '@/services/auth'
 import { Button, Field, HiddenUsername, Spinner } from '@/ui'
-import { AlertIcon, CheckIcon } from '@/ui/icons'
 import { AuthLayout } from './AuthLayout'
+import { StatusPanel } from './StatusPanel'
 
 type Phase = 'working' | 'ready' | 'done' | 'error'
-
-function Status({ tone, title, body, action }: { tone: 'ok' | 'error'; title: string; body: string; action?: ReactNode }) {
-  const ok = tone === 'ok'
-  return (
-    <div className="flex flex-col items-center gap-3 py-2 text-center">
-      <span className={`grid size-14 place-items-center rounded-full ${ok ? 'bg-[color-mix(in_oklab,var(--ok)_16%,transparent)] text-ok' : 'bg-[color-mix(in_oklab,var(--danger)_14%,transparent)] text-danger'}`}>
-        {ok ? <CheckIcon size={26} /> : <AlertIcon size={26} />}
-      </span>
-      <p className="font-medium">{title}</p>
-      <p className="text-[0.92rem] text-ink-2">{body}</p>
-      {action && <div className="mt-2 w-full">{action}</div>}
-    </div>
-  )
-}
 
 /**
  * Landing page for the links in Sanctuary's emails (password reset and email
@@ -96,7 +82,7 @@ export function ActionPage() {
     )
   } else if (phase === 'error') {
     body = (
-      <Status
+      <StatusPanel
         tone="error"
         title="We could not complete that"
         body={error}
@@ -109,14 +95,14 @@ export function ActionPage() {
     )
   } else if (phase === 'done') {
     body = isReset ? (
-      <Status
+      <StatusPanel
         tone="ok"
         title="Your password has been updated"
         body="You can now sign in with your new password."
         action={<Button block onClick={() => navigate('/login', { replace: true })}>Continue to sign in</Button>}
       />
     ) : (
-      <Status
+      <StatusPanel
         tone="ok"
         title="Your email is verified"
         body="Thank you. Your account is now confirmed and easier to recover."
