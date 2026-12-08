@@ -230,18 +230,29 @@ export async function pushBookmark(db: D1Database, uid: string, incoming: Bookma
 }
 
 export async function pull(db: D1Database, uid: string, since: number, limit: number) {
-  const ids = await db
-    .prepare(
-      `SELECT 'note' AS kind, id, seq FROM notes WHERE owner_id = ?1 AND seq > ?2
+  // D1 allows at most 5 terms in one compound SELECT, so the ids come from two queries that are merged here.
+  type IdRow = { kind: 'note' | 'folder' | 'task' | 'bookmark' | 'vault_item' | 'vault_key'; id: string; seq: number }
+  const [first, second] = await Promise.all([
+    db
+      .prepare(
+        `SELECT 'note' AS kind, id, seq FROM notes WHERE owner_id = ?1 AND seq > ?2
        UNION ALL SELECT 'folder' AS kind, id, seq FROM folders WHERE owner_id = ?1 AND seq > ?2
        UNION ALL SELECT 'task' AS kind, id, seq FROM tasks WHERE owner_id = ?1 AND seq > ?2
-       UNION ALL SELECT 'bookmark' AS kind, id, seq FROM bookmarks WHERE owner_id = ?1 AND seq > ?2
+       ORDER BY seq LIMIT ?3`,
+      )
+      .bind(uid, since, limit + 1)
+      .all<IdRow>(),
+    db
+      .prepare(
+        `SELECT 'bookmark' AS kind, id, seq FROM bookmarks WHERE owner_id = ?1 AND seq > ?2
        UNION ALL SELECT 'vault_item' AS kind, id, seq FROM vault_items WHERE owner_id = ?1 AND seq > ?2 AND key_id = (SELECT key_id FROM vault_keys WHERE owner_id = ?1)
        UNION ALL SELECT 'vault_key' AS kind, owner_id AS id, seq FROM vault_keys WHERE owner_id = ?1 AND seq > ?2
        ORDER BY seq LIMIT ?3`,
-    )
-    .bind(uid, since, limit + 1)
-    .all<{ kind: 'note' | 'folder' | 'task' | 'bookmark' | 'vault_item' | 'vault_key'; id: string; seq: number }>()
+      )
+      .bind(uid, since, limit + 1)
+      .all<IdRow>(),
+  ])
+  const ids = { results: [...first.results, ...second.results].sort((a, b) => a.seq - b.seq).slice(0, limit + 1) }
   const rows = ids.results
   const more = rows.length > limit
   const page = more ? rows.slice(0, limit) : rows
