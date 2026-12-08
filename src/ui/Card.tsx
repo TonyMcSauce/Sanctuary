@@ -2,12 +2,13 @@ import { motion } from 'framer-motion'
 import type { ReactNode } from 'react'
 import { cn } from './cn'
 
-export function Card({ className, children, interactive }: { className?: string; children: ReactNode; interactive?: boolean }) {
+/** A frosted plate for content. `flat` gives the older open section with a rule above it. */
+export function Card({ className, children, interactive, flat }: { className?: string; children: ReactNode; interactive?: boolean; flat?: boolean }) {
   return (
     <motion.section
-      whileHover={interactive ? { backgroundColor: 'var(--line)' } : undefined}
-      transition={{ duration: 0.15 }}
-      className={cn('border-t border-[var(--line-strong)] pt-5', className)}
+      whileHover={interactive ? { y: -2 } : undefined}
+      transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+      className={cn(flat ? 'border-t border-[var(--line-strong)] pt-5' : 'glass rounded-3xl p-5 md:p-6', className)}
     >
       {children}
     </motion.section>
@@ -23,7 +24,7 @@ export function Pill({ children, tone = 'neutral', className }: { children: Reac
     danger: 'bg-[color-mix(in_oklab,var(--danger)_16%,transparent)] text-danger',
   }
   return (
-    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-[0.76rem] font-medium', tones[tone], className)}>
+    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[0.76rem] font-medium', tones[tone], className)}>
       {children}
     </span>
   )
@@ -33,8 +34,8 @@ export function CardHeader({ icon, title, action }: { icon?: ReactNode; title: s
   return (
     <header className="mb-4 flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5">
-        {icon && <span className="text-ink-3">{icon}</span>}
-        <h2 className="text-[1.02rem] font-bold tracking-[-0.01em]">{title}</h2>
+        {icon && <span className="grid size-8 place-items-center rounded-[0.65rem] bg-accent-soft text-accent">{icon}</span>}
+        <h2 className="text-[1.05rem] font-semibold tracking-[-0.015em]">{title}</h2>
       </div>
       {action}
     </header>

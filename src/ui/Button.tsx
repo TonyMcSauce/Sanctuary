@@ -7,15 +7,15 @@ type Variant = 'primary' | 'glass' | 'ghost' | 'danger'
 type Size = 'md' | 'lg' | 'sm'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-accent text-accent-fg hover:brightness-110',
-  glass: 'glass text-ink hover:border-[var(--line-strong)]',
+  primary: 'btn-accent text-accent-fg hover:brightness-110',
+  glass: 'lg text-ink hover:brightness-105',
   ghost: 'text-ink-2 hover:text-ink hover:bg-accent-soft',
   danger: 'hairline text-danger hover:bg-[color-mix(in_oklab,var(--danger)_10%,transparent)]',
 }
 const sizes: Record<Size, string> = {
-  sm: 'h-9 px-3.5 text-sm rounded-lg gap-2',
-  md: 'h-11 px-5 text-[0.95rem] rounded-xl gap-2.5',
-  lg: 'h-[3.1rem] px-6 text-base rounded-xl gap-3',
+  sm: 'h-9 px-4 text-sm rounded-full gap-2',
+  md: 'h-11 px-5.5 text-[0.95rem] rounded-full gap-2.5',
+  lg: 'h-[3.1rem] px-7 text-base rounded-full gap-3',
 }
 
 interface ButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> {
@@ -30,8 +30,9 @@ interface ButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> {
 export function Button({ variant = 'primary', size = 'md', loading, block, icon, className, children, disabled, ...rest }: ButtonProps) {
   return (
     <motion.button
-      whileTap={disabled || loading ? undefined : { scale: 0.97 }}
-      transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+      whileTap={disabled || loading ? undefined : { scale: 0.955 }}
+      whileHover={disabled || loading ? undefined : { y: -1 }}
+      transition={{ type: 'spring', stiffness: 520, damping: 28 }}
       disabled={disabled || loading}
       className={cn(
         'inline-flex select-none items-center justify-center font-medium transition-[background,filter,color] duration-200 disabled:cursor-not-allowed disabled:opacity-55',
