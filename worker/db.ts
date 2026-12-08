@@ -262,10 +262,15 @@ export async function pull(db: D1Database, uid: string, since: number, limit: nu
   const bookmarkIds = page.filter((r) => r.kind === 'bookmark').map((r) => r.id)
   const vaultItemIds = page.filter((r) => r.kind === 'vault_item').map((r) => r.id)
   const vaultKeySeq = page.find((r) => r.kind === 'vault_key')?.seq
+  // D1 allows at most 100 bound values per query, so large pages are read in chunks.
   const load = async <T>(table: 'notes' | 'folders' | 'tasks' | 'bookmarks' | 'vault_items', list: string[]) => {
-    if (list.length === 0) return [] as T[]
-    const res = await db.prepare(`SELECT * FROM ${table} WHERE owner_id = ? AND id IN (${list.map(() => '?').join(',')})`).bind(uid, ...list).all<T>()
-    return res.results
+    const out: T[] = []
+    for (let i = 0; i < list.length; i += 80) {
+      const part = list.slice(i, i + 80)
+      const res = await db.prepare(`SELECT * FROM ${table} WHERE owner_id = ? AND id IN (${part.map(() => '?').join(',')})`).bind(uid, ...part).all<T>()
+      out.push(...res.results)
+    }
+    return out
   }
   const [noteRows, folderRows, taskRows, bookmarkRows, vaultItemRows, keyRow] = await Promise.all([
     load<NoteRow>('notes', noteIds), load<FolderRow>('folders', folderIds), load<TaskRow>('tasks', taskIds), load<BookmarkRow>('bookmarks', bookmarkIds), load<VaultItemRow>('vault_items', vaultItemIds),

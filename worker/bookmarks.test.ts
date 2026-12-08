@@ -79,3 +79,17 @@ describe('bookmark validation', () => {
     expect((await call('/api/sync/push', token, { notes: [], folders: [], bookmarks: items })).status).toBe(413)
   })
 })
+
+describe('large pulls', () => {
+  it('returns a full page of 150 items within D1 limits', async () => {
+    const token = await keys.sign({ sub: 'user-a' })
+    for (let batch = 0; batch < 3; batch++) {
+      const items = Array.from({ length: 50 }, (_, i) => ({ record: bookmark({ id: `b${batch}-${i}` }), fields: {} }))
+      await push(token, items)
+    }
+    const got = (await (await call('/api/sync/pull?since=0&limit=200', token)).json()) as PullResponse
+    expect(got.bookmarks).toHaveLength(150)
+    expect(got.more).toBe(false)
+  })
+})
+

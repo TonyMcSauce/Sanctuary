@@ -11,12 +11,13 @@ export function createTestDb(): D1Database {
   const dir = new URL('../migrations/', import.meta.url)
   for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) sqlite.exec(readFileSync(new URL(file, dir), 'utf8'))
   // D1 refuses a compound SELECT with more than 5 terms. SQLite itself allows far more, so enforce it here.
-  const checkD1Limits = (sql: string) => {
+  const checkD1Limits = (sql: string, params: Param[] = []) => {
+    if (params.length > 100) throw new Error('D1_ERROR: too many SQL variables: SQLITE_ERROR')
     if ((sql.match(/\bUNION\b/gi) ?? []).length + 1 > 5) throw new Error('D1_ERROR: too many terms in compound SELECT: SQLITE_ERROR')
   }
   const statement = (sql: string, params: Param[] = []) => ({
     bind: (...next: Param[]) => {
-      checkD1Limits(sql)
+      checkD1Limits(sql, next)
       return statement(sql, next)
     },
     first: async () => (sqlite.prepare(sql).get(...params) as unknown) ?? null,
