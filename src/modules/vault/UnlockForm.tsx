@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import { useState } from 'react'
 import { VaultCryptoError } from '@/services/crypto/vault'
 import { Button, Field, HiddenUsername } from '@/ui'
@@ -38,9 +39,14 @@ export function UnlockForm() {
     )
 
   return (
-    <div className="mx-auto max-w-md">
-      <span className="grid size-12 place-items-center rounded-xl bg-accent-soft text-accent"><VaultIcon size={24} /></span>
-      <h2 className="display mt-4 text-[1.8rem]">Your vault is locked</h2>
+    <motion.div
+      className="glass-strong mx-auto max-w-md rounded-[2rem] p-7 md:p-8"
+      initial={{ opacity: 0, y: 18, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ type: 'spring', stiffness: 240, damping: 26 }}
+    >
+      <span className="lg grid size-14 place-items-center rounded-2xl text-accent"><VaultIcon size={26} /></span>
+      <h2 className="display mt-5 text-[1.8rem]">Your vault is locked</h2>
       {message && <p role="status" className="mt-2 text-[0.9rem] text-ink-2">{message}</p>}
       <form onSubmit={submit} className="mt-5">
         {!useRecovery && <HiddenUsername value="Sanctuary vault" />}
@@ -89,6 +95,6 @@ export function UnlockForm() {
           </div>
         )}
       </div>
-    </div>
+    </motion.div>
   )
 }

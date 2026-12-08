@@ -25,7 +25,7 @@ function ToolButton({ label, active, disabled, onClick, children }: { label: str
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={cn(
-        'grid h-9 min-w-9 shrink-0 place-items-center rounded-lg px-2 text-[0.85rem] font-semibold transition-colors disabled:opacity-40',
+        'grid h-9 min-w-9 shrink-0 place-items-center rounded-xl px-2 text-[0.85rem] font-semibold transition-colors disabled:opacity-40',
         active ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-[var(--line)] hover:text-ink',
       )}
     >
@@ -47,7 +47,7 @@ function Toolbar({ editor }: { editor: NonNullable<ReturnType<typeof useEditor>>
   })
   const c = () => editor.chain().focus()
   return (
-    <div role="toolbar" aria-label="Formatting" className="no-scrollbar flex gap-0.5 overflow-x-auto border-b border-line px-2 py-1.5">
+    <div role="toolbar" aria-label="Formatting" className="no-scrollbar flex gap-0.5 overflow-x-auto border-b border-[var(--line)] px-3 py-2">
       <ToolButton label="Bold" active={s.bold} onClick={() => c().toggleBold().run()}><b>B</b></ToolButton>
       <ToolButton label="Italic" active={s.italic} onClick={() => c().toggleItalic().run()}><i>I</i></ToolButton>
       <ToolButton label="Underline" active={s.underline} onClick={() => c().toggleUnderline().run()}><u>U</u></ToolButton>
@@ -174,7 +174,7 @@ export function NoteEditor({ store, note, readOnly, onSaveState, placeholder = '
                 editor?.commands.focus('start')
               }
             }}
-            className="display mb-3 w-full bg-transparent text-[1.9rem] leading-tight outline-none placeholder:text-ink-3"
+            className="display mb-4 w-full bg-transparent text-[2.3rem] leading-tight outline-none placeholder:text-ink-3"
           />
           )}
           <EditorContent editor={editor} />

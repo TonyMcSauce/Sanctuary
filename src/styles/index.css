@@ -243,6 +243,25 @@
     border: 1px solid var(--line);
   }
 
+  /* Inputs sit on a faint plate so they read as wells in the glass, with a soft accent ring on focus. */
+  .field-input {
+    border: 1px solid var(--line);
+    background: var(--plate);
+    color: var(--ink);
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .field-input:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+
+  /* Selected row in a list: the same lens used by navigation. */
+  .row-active {
+    background: var(--lens);
+    box-shadow: var(--lens-shadow);
+  }
+
   .display {
     font-family: var(--font-display);
     letter-spacing: -0.032em;

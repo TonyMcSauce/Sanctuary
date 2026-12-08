@@ -52,7 +52,7 @@ export function NoteMeta({ note, folders, store, onGone }: { note: Note; folders
                   ))}
                 </div>
                 <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void store.addTag(note.id, tag); setTag('') }}>
-                  <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="Add a tag" aria-label="Add a tag" className="hairline h-10 min-w-0 flex-1 rounded-xl bg-transparent px-3 text-[0.92rem] outline-none" />
+                  <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="Add a tag" aria-label="Add a tag" className="field-input h-10 min-w-0 flex-1 rounded-xl px-3 text-[0.92rem] outline-none" />
                   <Button size="sm" type="submit" variant="glass">Add</Button>
                 </form>
               </div>

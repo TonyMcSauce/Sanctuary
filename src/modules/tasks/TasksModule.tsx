@@ -1,8 +1,9 @@
+import { AnimatePresence } from 'framer-motion'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { addDays, formatLong, localDate } from '@/lib/dates'
 import { useNotes, useTasks } from '@/modules/notes/NotesProvider'
-import { Button, EmptyState, cn } from '@/ui'
+import { Button, Card, EmptyState, Segmented, cn } from '@/ui'
 import { TasksIcon } from '@/ui/icons'
 import { MonthCalendar } from './MonthCalendar'
 import { counts, filterTasks, isLive, tasksDueOn } from './model'
@@ -79,31 +80,29 @@ export default function TasksModule() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <header className="mb-5">
+      <header className="mb-6">
         <p className="eyebrow">Plan</p>
-        <h1 className="display mt-1 text-[2.2rem] leading-tight md:text-[2.8rem]">Tasks</h1>
+        <h1 className="display mt-1 text-[2.4rem] leading-tight md:text-[3.2rem]">Tasks</h1>
       </header>
 
-      <div role="tablist" aria-label="Task views" className="no-scrollbar -mx-1 mb-4 flex gap-1 overflow-x-auto px-1">
-        {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-            className={cn('flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-[0.9rem] font-medium transition-colors', tab === t.id ? 'bg-accent-soft text-ink' : 'text-ink-2 hover:bg-[var(--line)] hover:text-ink')}>
-            {t.label}
-            {t.id !== 'calendar' && tabCounts[t.id] > 0 && <span className="text-[0.75rem] text-ink-3">{tabCounts[t.id]}</span>}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Task views"
+        className="mb-5"
+        value={tab}
+        onChange={setTab}
+        items={TABS.map((t) => ({ id: t.id, label: t.label, count: t.id === 'calendar' ? undefined : tabCounts[t.id] }))}
+      />
 
-      <form onSubmit={add} className="mb-1 flex gap-2">
+      <form onSubmit={add} className="mb-2 flex gap-2">
         <input ref={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a task" aria-label="Add a task"
-          className="hairline h-12 min-w-0 flex-1 rounded-xl bg-transparent px-4 text-[1rem] outline-none focus:border-[var(--accent-line)]" />
+          className="field-input h-12 min-w-0 flex-1 rounded-full px-5 text-[1rem] outline-none" />
         <Button type="submit" size="lg" disabled={!title.trim()}>Add</Button>
       </form>
       <div className="mb-5 flex flex-wrap items-center gap-1.5 text-[0.8rem] text-ink-3">
         <span>Due:</span>
         {(['today', 'tomorrow', 'none'] as const).map((c) => (
           <button key={c} onClick={() => setDueChoice(dueChoice === c ? 'auto' : c)} aria-pressed={dueChoice === c}
-            className={cn('rounded-lg px-2.5 py-1 transition-colors', dueChoice === c ? 'bg-accent-soft text-ink' : 'hover:bg-[var(--line)]')}>
+            className={cn('rounded-full px-3 py-1 transition-colors', dueChoice === c ? 'bg-accent-soft font-medium text-accent' : 'hover:bg-[var(--line)]')}>
             {c === 'none' ? 'No date' : c === 'today' ? 'Today' : 'Tomorrow'}
           </button>
         ))}
@@ -113,7 +112,7 @@ export default function TasksModule() {
       {error ? (
         <EmptyState icon={<TasksIcon />} title="Your tasks could not be opened" body={error} />
       ) : !ready ? (
-        <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-14 rounded-xl" />)}</div>
+        <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-14 rounded-2xl" />)}</div>
       ) : tab === 'calendar' ? (
         <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <MonthCalendar selected={day} onSelect={setDay} taskDates={taskDates} journalDates={journalDates} />
@@ -141,16 +140,20 @@ export default function TasksModule() {
         <>
           {(tab === 'all' || tab === 'done') && (
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tasks" aria-label="Search tasks"
-              className="hairline mb-3 h-10 w-full rounded-xl bg-transparent px-3.5 text-[0.92rem] outline-none focus:border-[var(--accent-line)]" />
+              className="field-input mb-3 h-10 w-full rounded-full px-4 text-[0.92rem] outline-none" />
           )}
           {visible.length === 0 ? (
             <EmptyState icon={<TasksIcon />} title={query ? 'No matching tasks' : EMPTY[tab].title} body={query ? 'Try fewer or different words.' : EMPTY[tab].body} />
           ) : (
-            <ul className="flex flex-col">
-              {visible.map((t) => (
-                <TaskRow key={t.id} task={t} onToggle={(d) => void store.setCompleted(t.id, d)} onOpen={() => setSelectedId(t.id)} />
-              ))}
-            </ul>
+            <Card className="p-2 md:p-3">
+              <ul className="flex flex-col">
+                <AnimatePresence initial={false}>
+                  {visible.map((t) => (
+                    <TaskRow key={t.id} task={t} onToggle={(d) => void store.setCompleted(t.id, d)} onOpen={() => setSelectedId(t.id)} />
+                  ))}
+                </AnimatePresence>
+              </ul>
+            </Card>
           )}
         </>
       )}

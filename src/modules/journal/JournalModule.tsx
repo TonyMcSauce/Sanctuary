@@ -4,7 +4,7 @@ import { addDays, formatLong, formatShort, localDate } from '@/lib/dates'
 import { NoteEditor, type SaveState } from '@/modules/notes/NoteEditor'
 import { preview } from '@/modules/notes/model'
 import { useNotes } from '@/modules/notes/NotesProvider'
-import { Button, IconButton, cn } from '@/ui'
+import { Button, IconButton, Segmented, cn } from '@/ui'
 import { ChevronLeftIcon, ChevronRightIcon } from '@/ui/icons'
 
 export const MOODS = [
@@ -66,15 +66,15 @@ export default function JournalModule() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <header className="mb-5">
+      <header className="mb-6">
         <p className="eyebrow">Reflect</p>
-        <h1 className="display mt-1 text-[2.2rem] leading-tight md:text-[2.8rem]">Journal</h1>
+        <h1 className="display mt-1 text-[2.4rem] leading-tight md:text-[3.2rem]">Journal</h1>
       </header>
 
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <IconButton label="Previous day" onClick={() => go(addDays(day, -1))}><ChevronLeftIcon size={20} /></IconButton>
         <input type="date" aria-label="Choose a day" value={day} max={today} onChange={(e) => e.target.value && go(e.target.value)}
-          className="hairline h-10 rounded-xl bg-transparent px-3 text-[0.92rem] outline-none focus:border-[var(--accent-line)]" />
+          className="field-input h-10 rounded-full px-4 text-[0.92rem] outline-none" />
         <IconButton label="Next day" onClick={() => go(addDays(day, 1))} disabled={day >= today}><ChevronRightIcon size={20} /></IconButton>
         {day !== today && <Button size="sm" variant="glass" onClick={() => go(today)}>Today</Button>}
         <h2 className="display ml-1 text-[1.3rem]">{formatLong(day)}</h2>
@@ -83,11 +83,11 @@ export default function JournalModule() {
       {error ? (
         <p role="alert" className="text-danger">{error}</p>
       ) : !ready ? (
-        <div className="skeleton h-64 rounded-2xl" />
+        <div className="skeleton h-64 rounded-3xl" />
       ) : !entry ? (
-        <section className="hairline rounded-2xl p-6 text-center md:p-10">
+        <section className="glass rounded-[2rem] p-7 text-center md:p-12">
           <p className="eyebrow">A prompt for this day</p>
-          <p className="display mx-auto mt-3 max-w-lg text-[1.35rem] leading-snug">{promptFor(day)}</p>
+          <p className="mx-auto mt-4 max-w-lg font-[family-name:var(--font-prose)] text-[1.6rem] italic leading-snug">{promptFor(day)}</p>
           <p className="mx-auto mt-3 max-w-md text-[0.9rem] text-ink-2">Your journal is private to your account and saved on this device as you type.</p>
           <Button className="mt-6" size="lg" loading={busy} onClick={start}>{day === today ? "Write today's entry" : 'Write an entry for this day'}</Button>
         </section>
@@ -97,23 +97,24 @@ export default function JournalModule() {
             <div className="mb-2 flex flex-wrap gap-1.5" role="tablist" aria-label="Entries for this day">
               {entries.map((e, i) => (
                 <button key={e.id} role="tab" aria-selected={e.id === entry.id} onClick={() => setActiveId(e.id)}
-                  className={cn('rounded-lg px-3 py-1.5 text-[0.82rem]', e.id === entry.id ? 'bg-accent-soft text-ink' : 'text-ink-2 hover:bg-[var(--line)]')}>
+                  className={cn('rounded-full px-3.5 py-1.5 text-[0.82rem]', e.id === entry.id ? 'bg-accent-soft font-medium text-accent' : 'text-ink-2 hover:bg-[var(--line)]')}>
                   Entry {i + 1}
                 </button>
               ))}
             </div>
           )}
-          <div className="mb-3 flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="How was your day">
-            <span className="mr-1 text-[0.82rem] text-ink-3">Mood</span>
-            {MOODS.map((m) => (
-              <button key={m.id} role="radio" aria-checked={entry.mood === m.id} onClick={() => void store.updateMood(entry.id, entry.mood === m.id ? null : m.id)}
-                className={cn('h-9 rounded-lg px-3 text-[0.85rem] transition-colors', entry.mood === m.id ? 'bg-accent text-accent-fg' : 'hairline text-ink-2 hover:text-ink')}>
-                {m.label}
-              </button>
-            ))}
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <span className="text-[0.82rem] text-ink-3">Mood</span>
+            <Segmented
+              kind="radio"
+              label="How was your day"
+              value={entry.mood as (typeof MOODS)[number]['id'] | null}
+              onChange={(id) => void store.updateMood(entry.id, entry.mood === id ? null : id)}
+              items={MOODS.map((m) => ({ id: m.id, label: m.label }))}
+            />
           </div>
-          <p className="mb-2 text-[0.84rem] italic text-ink-3">{promptFor(day)}</p>
-          <div className="hairline flex h-[58dvh] min-h-[22rem] flex-col overflow-hidden rounded-2xl bg-surface">
+          <p className="mb-3 font-[family-name:var(--font-prose)] text-[0.95rem] italic text-ink-3">{promptFor(day)}</p>
+          <div className="glass flex h-[58dvh] min-h-[22rem] flex-col overflow-hidden rounded-3xl">
             <NoteEditor key={`${entry.id}:${remoteRev[entry.id] ?? 0}`} store={store} note={entry} readOnly={false} onSaveState={setSaveState} hideTitle placeholder="Write freely. Nobody is reading but you." />
           </div>
           <div className="mt-2 flex items-center justify-between text-[0.8rem] text-ink-3">
@@ -132,10 +133,10 @@ export default function JournalModule() {
           <ul className="flex flex-col">
             {recent.map((j) => (
               <li key={j.id}>
-                <button onClick={() => go(j.entry_date as string)} className="block w-full rounded-xl px-3 py-3 text-left hover:bg-[var(--line)]">
+                <button onClick={() => go(j.entry_date as string)} className="block w-full rounded-2xl px-3 py-3 text-left transition-colors hover:bg-[var(--line)]">
                   <span className="flex items-center gap-2">
                     <span className="font-medium">{formatShort(j.entry_date as string)}</span>
-                    {j.mood && <span className="rounded-md bg-[var(--line)] px-1.5 py-0.5 text-[0.7rem] text-ink-2">{MOODS.find((m) => m.id === j.mood)?.label ?? j.mood}</span>}
+                    {j.mood && <span className="rounded-full bg-[var(--line)] px-2 py-0.5 text-[0.7rem] text-ink-2">{MOODS.find((m) => m.id === j.mood)?.label ?? j.mood}</span>}
                   </span>
                   {preview(j, 110) && <span className="mt-0.5 line-clamp-2 block text-[0.84rem] text-ink-2">{preview(j, 110)}</span>}
                 </button>
