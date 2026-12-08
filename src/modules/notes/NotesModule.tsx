@@ -30,11 +30,11 @@ function NoteRow({ note, active, search }: { note: Note; active: boolean; search
       <button
         onClick={() => navigate(`/notes/${note.id}${search}`)}
         aria-current={active ? 'true' : undefined}
-        className={cn('block w-full rounded-xl px-3.5 py-3 text-left transition-colors', active ? 'bg-accent-soft' : 'hover:bg-[var(--line)]')}
+        className={cn('block w-full rounded-2xl px-3.5 py-3 text-left transition-colors', active ? 'row-active' : 'hover:bg-[var(--line)]')}
       >
         <span className="flex items-center gap-2">
           {note.pinned && <PinIcon size={14} className="shrink-0 text-accent" />}
-          {note.kind === 'journal' && <span className="shrink-0 rounded-md bg-[var(--line)] px-1.5 py-0.5 text-[0.68rem] text-ink-2">Journal</span>}
+          {note.kind === 'journal' && <span className="shrink-0 rounded-full bg-[var(--line)] px-2 py-0.5 text-[0.68rem] text-ink-2">Journal</span>}
           <span className="min-w-0 flex-1 truncate font-medium">{displayTitle(note)}</span>
           <span className="shrink-0 text-[0.75rem] text-ink-3">{dateFormat.format(new Date(note.updated_at))}</span>
         </span>
@@ -42,7 +42,7 @@ function NoteRow({ note, active, search }: { note: Note; active: boolean; search
         {note.tags.length > 0 && (
           <span className="mt-1.5 flex flex-wrap gap-1.5">
             {note.tags.slice(0, 4).map((t) => (
-              <span key={t} className="rounded-md bg-[var(--line)] px-1.5 py-0.5 text-[0.7rem] text-ink-2">#{t}</span>
+              <span key={t} className="rounded-full bg-[var(--line)] px-2 py-0.5 text-[0.7rem] text-ink-2">#{t}</span>
             ))}
           </span>
         )}
@@ -91,7 +91,7 @@ function ListPane({ onOpenFilters, className }: { onOpenFilters: () => void; cla
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search notes"
         aria-label="Search notes"
-        className="hairline mb-3 h-10 w-full rounded-xl bg-transparent px-3.5 text-[0.92rem] outline-none focus:border-[var(--accent-line)]"
+        className="field-input mb-3 h-10 w-full rounded-full px-4 text-[0.92rem] outline-none focus:border-[var(--accent-line)]"
       />
       {filter.view === 'trash' && visible.length > 0 && (
         <div className="mb-2 flex items-center justify-between text-[0.82rem] text-ink-2">
@@ -103,7 +103,7 @@ function ListPane({ onOpenFilters, className }: { onOpenFilters: () => void; cla
         {error ? (
           <EmptyState icon={<NotesIcon />} title="Your notes could not be opened" body={error} />
         ) : !ready ? (
-          <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-16 rounded-xl" />)}</div>
+          <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-16 rounded-2xl" />)}</div>
         ) : visible.length === 0 ? (
           <EmptyState
             icon={<NotesIcon />}
@@ -140,7 +140,7 @@ function EditorRoute() {
 
   useEffect(() => setSaveState('saved'), [noteId])
 
-  if (!ready) return <div className="skeleton m-6 h-40 rounded-2xl" />
+  if (!ready) return <div className="skeleton m-6 h-40 rounded-3xl" />
   if (!note) return <EmptyState icon={<NotesIcon />} title="This note is not here" body="It may have been deleted for good, or it belongs to another account." />
   const trashed = !!note.deleted_at
 
@@ -168,13 +168,13 @@ function Layout() {
   const { notes } = useNotes()
   const tags = useMemo(() => allTags(notes), [notes])
   return (
-    <div className={cn('flex min-h-[28rem] gap-0 md:h-[calc(100dvh-6rem)]', editing ? 'h-[calc(100dvh-1.5rem)] pt-[var(--safe-top)]' : 'h-[calc(100dvh-5.5rem)]')}>
-      <FilterRail tags={tags} className="hidden w-60 shrink-0 pr-4 xl:flex" />
+    <div className={cn('flex min-h-[28rem] gap-4 md:h-[calc(100dvh-6rem)]', editing ? 'h-[calc(100dvh-1.5rem)] pt-[var(--safe-top)]' : 'h-[calc(100dvh-5.5rem)]')}>
+      <FilterRail tags={tags} className="glass hidden w-60 shrink-0 rounded-3xl p-3 xl:flex" />
       <ListPane
         onOpenFilters={() => setSheet(true)}
-        className={cn('w-full shrink-0 md:w-80 md:pr-4', editing ? 'hidden md:flex' : 'flex')}
+        className={cn('glass w-full shrink-0 rounded-3xl p-4 md:w-80', editing ? 'hidden md:flex' : 'flex')}
       />
-      <div className={cn('hairline min-w-0 flex-1 flex-col overflow-hidden rounded-2xl bg-surface', editing ? 'flex' : 'hidden md:flex')}>
+      <div className={cn('glass min-w-0 flex-1 flex-col overflow-hidden rounded-3xl', editing ? 'flex' : 'hidden md:flex')}>
         <Routes>
           <Route index element={<div className="grid flex-1 place-items-center p-8"><EmptyState icon={<NotesIcon />} title="Pick a note or start a new one" body="Everything you write is saved on this device as you type." /></div>} />
           <Route path=":noteId" element={<EditorRoute />} />

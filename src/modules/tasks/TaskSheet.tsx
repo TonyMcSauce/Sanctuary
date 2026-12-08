@@ -4,7 +4,7 @@ import { normaliseTag } from '@/modules/notes/model'
 import type { TasksStore } from './store'
 import { PRIORITIES, type Task } from './types'
 
-const inputClass = 'hairline h-11 w-full rounded-xl bg-transparent px-3.5 text-[0.95rem] outline-none focus:border-[var(--accent-line)]'
+const inputClass = 'field-input h-11 w-full rounded-xl px-3.5 text-[0.95rem] outline-none focus:border-[var(--accent-line)]'
 
 /** Edit one task. Text fields save when you leave them or close the sheet, everything else saves at once. */
 export function TaskSheet({ task, store, onClose }: { task: Task | null; store: TasksStore; onClose: () => void }) {
@@ -49,7 +49,7 @@ function TaskForm({ task, store, onClose }: { task: Task; store: TasksStore; onC
         placeholder="Notes"
         onChange={(e) => setDetails(e.target.value)}
         onBlur={() => details !== task.details && void store.edit(task.id, { details })}
-        className="hairline w-full resize-none rounded-xl bg-transparent p-3.5 text-[0.95rem] outline-none focus:border-[var(--accent-line)]"
+        className="field-input w-full resize-none rounded-xl p-3.5 text-[0.95rem] outline-none focus:border-[var(--accent-line)]"
       />
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1.5 text-[0.82rem] font-medium">
