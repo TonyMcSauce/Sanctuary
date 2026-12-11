@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { useOnline } from '@/app/useOnline'
 import { Button, Field, Sheet, SheetActions, Spinner } from '@/ui'
 import { DownloadIcon, TrashIcon } from '@/ui/icons'
@@ -7,10 +8,27 @@ import type { FilesStore } from './store'
 import type { LibraryFile } from './types'
 
 /** Details and a preview for one file. Rename it, tag it, open it or save a copy. */
-export function FileSheet({ file, store, waiting, onClose, onDelete }: { file: LibraryFile | null; store: FilesStore; waiting: boolean; onClose: () => void; onDelete: () => void }) {
+export interface AttachedTo {
+  label: string
+  /** The note's page, or null when there is none to open. */
+  href: string | null
+}
+
+interface SheetProps {
+  file: LibraryFile | null
+  store: FilesStore
+  waiting: boolean
+  onClose: () => void
+  onDelete: () => void
+  /** Where the file is attached, if anywhere. */
+  attachedTo?: AttachedTo | null
+  onDetach?: () => void
+}
+
+export function FileSheet({ file, store, waiting, onClose, onDelete, attachedTo, onDetach }: SheetProps) {
   return (
     <Sheet open={!!file} onClose={onClose} title="File details">
-      {file && <FileForm key={file.id} file={file} store={store} waiting={waiting} onClose={onClose} onDelete={onDelete} />}
+      {file && <FileForm key={file.id} file={file} store={store} waiting={waiting} onClose={onClose} onDelete={onDelete} attachedTo={attachedTo} onDetach={onDetach} />}
     </Sheet>
   )
 }
@@ -21,7 +39,7 @@ type Preview =
   | { state: 'ready'; url: string; inline: boolean }
   | { state: 'missing' }
 
-function FileForm({ file, store, waiting, onClose, onDelete }: { file: LibraryFile; store: FilesStore; waiting: boolean; onClose: () => void; onDelete: () => void }) {
+function FileForm({ file, store, waiting, onClose, onDelete, attachedTo, onDetach }: Omit<SheetProps, 'file'> & { file: LibraryFile }) {
   const online = useOnline()
   const [name, setName] = useState(file.name)
   const [tags, setTags] = useState(file.tags.join(', '))
@@ -105,6 +123,25 @@ function FileForm({ file, store, waiting, onClose, onDelete }: { file: LibraryFi
         )}
       </div>
 
+      {attachedTo && (
+        <div className="glass flex items-center justify-between gap-3 rounded-2xl p-3">
+          <p className="min-w-0 text-[0.9rem] [overflow-wrap:anywhere]">
+            Attached to{' '}
+            {attachedTo.href ? (
+              <Link to={attachedTo.href} onClick={onClose} className="font-medium text-accent hover:underline">
+                {attachedTo.label}
+              </Link>
+            ) : (
+              <span className="font-medium">{attachedTo.label}</span>
+            )}
+          </p>
+          {onDetach && (
+            <Button type="button" size="sm" variant="ghost" onClick={onDetach}>
+              Detach
+            </Button>
+          )}
+        </div>
+      )}
       <p className="text-[0.84rem] text-ink-3">
         {formatSize(file.size)} · {file.content_type}
         {waiting && ' · Saved on this device, waiting to upload to your account.'}

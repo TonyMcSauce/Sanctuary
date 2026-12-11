@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanFileName, cleanType, filterFiles, formatSize, kindOf } from './model'
+import { attachable, attachedTo, noteInfo, cleanFileName, cleanType, filterFiles, formatSize, kindOf } from './model'
 import type { LibraryFile } from './types'
 
 const f = (over: Partial<LibraryFile> & { id: string }): LibraryFile => ({
@@ -54,5 +54,28 @@ describe('filterFiles', () => {
     expect(filterFiles(list, { kind: 'pdf' }).map((x) => x.id)).toEqual(['1'])
     expect(filterFiles(list, { noteId: 'note-1' }).map((x) => x.id)).toEqual(['4'])
     expect(filterFiles(list, { starredOnly: true }).map((x) => x.id)).toEqual(['2'])
+  })
+})
+
+describe('attachments', () => {
+  const list = [
+    f({ id: '1', name: 'Receipt.pdf', note_id: 'n1', created_at: '2026-01-01T00:00:00.000Z' }),
+    f({ id: '2', name: 'Photo.png', note_id: 'n1', created_at: '2026-01-02T00:00:00.000Z' }),
+    f({ id: '3', name: 'Other note.png', note_id: 'n2' }),
+    f({ id: '4', name: 'Loose.png', tags: ['invoice'] }),
+    f({ id: '5', name: 'Removed.png', note_id: 'n1', deleted_at: '2026-02-01T00:00:00.000Z' }),
+  ]
+  it('lists what is attached to a note, newest first, without deleted files', () => {
+    expect(attachedTo(list, 'n1').map((x) => x.id)).toEqual(['2', '1'])
+  })
+  it('offers everything not already on the note, including files on other notes, and can search', () => {
+    expect(attachable(list, 'n1').map((x) => x.id).sort()).toEqual(['3', '4'])
+    expect(attachable(list, 'n1', 'invoice').map((x) => x.id)).toEqual(['4'])
+  })
+  it('describes where a file is attached, even when that note is gone', () => {
+    expect(noteInfo([{ id: 'n1', title: 'Trip plan' }], 'n1')).toEqual({ label: 'Trip plan', href: '/notes/n1' })
+    expect(noteInfo([{ id: 'n1', title: '  ' }], 'n1')?.label).toBe('Untitled note')
+    expect(noteInfo([], 'n9')).toEqual({ label: 'a note that is no longer here', href: null })
+    expect(noteInfo([], null)).toBeNull()
   })
 })

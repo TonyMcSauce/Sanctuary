@@ -9,6 +9,14 @@ export interface Release {
 /** What changed, in plain words, newest release first. Add a line here with every version bump. */
 export const RELEASES: Release[] = [
   {
+    v: '0.8.0',
+    items: [
+      'Attach files to a note with the paperclip at the top of it. Add something new, or choose from your Library.',
+      'Detach a file whenever you like, and tap Undo if it was a slip. The file itself stays safe in your Library.',
+      'Your Library shows which note each file belongs to.',
+    ],
+  },
+  {
     v: '0.7.0',
     items: [
       'Your Library now holds files. Add PDFs, photos and documents, and they are kept on this device and uploaded to your account.',

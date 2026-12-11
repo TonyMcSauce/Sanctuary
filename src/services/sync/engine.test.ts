@@ -445,4 +445,30 @@ describe('files across devices', () => {
     expect((await phone.engine.allNotes()).some((n) => n.id === note.id)).toBe(true)
     expect(await phone.engine.pendingCount()).toBe(1) // only the waiting bytes remain
   })
+
+  it('attaching to a note on one device shows on the other, and detaching follows', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const note = await phone.store.createNote({ title: 'Trip plan' })
+    const r = await phone.files.add(pdf())
+    if (r.status !== 'added') throw new Error('expected added')
+    await phone.sync(); await laptop.sync()
+    await phone.files.attachTo(r.file.id, note.id)
+    await phone.sync(); await laptop.sync()
+    expect(laptop.files.getFile(r.file.id)?.note_id).toBe(note.id)
+    expect(laptop.store.getNote(note.id)?.title).toBe('Trip plan')
+    await laptop.files.attachTo(r.file.id, null)
+    await laptop.sync(); await phone.sync()
+    expect(phone.files.getFile(r.file.id)?.note_id).toBeNull()
+  })
+
+  it('a file added onto a note from the start arrives attached', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const note = await phone.store.createNote({ title: 'Receipts' })
+    const r = await phone.files.add(pdf('bill'), { note_id: note.id })
+    if (r.status !== 'added') throw new Error('expected added')
+    await phone.sync(); await laptop.sync()
+    expect(laptop.files.getFile(r.file.id)).toMatchObject({ note_id: note.id, name: 'Lease.pdf' })
+  })
 })

@@ -91,6 +91,26 @@ describe('changing files', () => {
   })
 })
 
+describe('attachments', () => {
+  it('adds a file straight onto a note, then detaches and reattaches it', async () => {
+    const res = await store.add(pic('Receipt.png'), { note_id: 'note-1' })
+    if (res.status !== 'added') throw new Error('expected added')
+    expect(res.file.note_id).toBe('note-1')
+    await store.attachTo(res.file.id, null)
+    expect(store.getFile(res.file.id)?.note_id).toBeNull()
+    await store.attachTo(res.file.id, 'note-2')
+    expect(store.getFile(res.file.id)).toMatchObject({ note_id: 'note-2', version: 3 })
+  })
+
+  it('keeps the bytes and the file when it is detached', async () => {
+    const res = await store.add(pic('Keep.png', 9), { note_id: 'note-1' })
+    if (res.status !== 'added') throw new Error('expected added')
+    await store.attachTo(res.file.id, null)
+    expect((await store.getBytes(res.file.id))?.bytes.byteLength).toBe(9)
+    expect(store.exportData().map((f) => f.id)).toContain(res.file.id)
+  })
+})
+
 describe('opening files', () => {
   it('knows whether the bytes are already on this device', async () => {
     const res = await store.add(pic('A.png', 7))

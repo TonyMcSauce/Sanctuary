@@ -1,18 +1,18 @@
 import { AnimatePresence } from 'framer-motion'
-import { useRef, useState, type DragEvent } from 'react'
+import { useMemo, useRef, useState, type DragEvent } from 'react'
 import { useOnline } from '@/app/useOnline'
-import { useFiles, useSync } from '@/modules/notes/NotesProvider'
+import { displayTitle } from '@/modules/notes/model'
+import { useFiles, useNotes, useSync } from '@/modules/notes/NotesProvider'
 import { FILES_NOT_READY_MESSAGE } from '@/services/sync/engine'
 import { Button, Card, CardHeader, EmptyState, cn } from '@/ui'
 import { FileIcon, SearchIcon, UploadIcon } from '@/ui/icons'
 import { tagCounts } from '../bookmarks/model'
 import { FileRow } from './FileRow'
 import { FileSheet } from './FileSheet'
-import { filterFiles, isLive, KIND_LABELS, kindCounts, MAX_FILE_LABEL, type FileKind } from './model'
+import { filterFiles, isLive, KIND_LABELS, kindCounts, MAX_FILE_LABEL, noteInfo, type FileKind } from './model'
 import type { FilesStore } from './store'
 import type { LibraryFile } from './types'
-
-type Notice = { ok: boolean; text: string; undoId?: string }
+import { useAddFiles } from './useAddFiles'
 
 export interface FilesViewProps {
   files: LibraryFile[]
@@ -23,20 +23,22 @@ export interface FilesViewProps {
   online: boolean
   /** The sync engine's current message, so a wait caused by missing file storage can be explained here. */
   cloudMessage: string | null
+  /** Notes a file can be attached to. Without it, attachments are simply not shown. */
+  notes?: { id: string; title: string }[]
 }
 
 /** Connected to the app's stores. */
 export function FilesSection() {
   const { files, waiting, ready, error, store } = useFiles()
   const { message } = useSync()
-  return <FilesView files={files} waiting={waiting} ready={ready} error={error} store={store} online={useOnline()} cloudMessage={message} />
+  const { allNotes } = useNotes()
+  const notes = useMemo(() => allNotes.map((n) => ({ id: n.id, title: displayTitle(n) })), [allNotes])
+  return <FilesView files={files} waiting={waiting} ready={ready} error={error} store={store} online={useOnline()} cloudMessage={message} notes={notes} />
 }
 
 /** Add files, find them again, open them. Everything is saved on this device first and works offline. */
-export function FilesView({ files, waiting, ready, error, store, online, cloudMessage }: FilesViewProps) {
-  const [busy, setBusy] = useState<string | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [problems, setProblems] = useState<string[]>([])
+export function FilesView({ files, waiting, ready, error, store, online, cloudMessage, notes }: FilesViewProps) {
+  const { busy, notice, setNotice, problems, addMany: save } = useAddFiles(store, online)
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<FileKind | null>(null)
   const [tag, setTag] = useState<string | null>(null)
@@ -63,30 +65,11 @@ export function FilesView({ files, waiting, ready, error, store, online, cloudMe
   }
 
   const addMany = async (list: File[]) => {
-    if (list.length === 0 || busy) return
-    setNotice(null)
-    setProblems([])
-    const added: { id: string; name: string }[] = []
-    const failed: string[] = []
-    for (const [i, file] of list.entries()) {
-      setBusy(list.length === 1 ? `Saving ${file.name || 'your file'} on this device…` : `Saving file ${i + 1} of ${list.length} on this device…`)
-      const res = await store.add(file)
-      if (res.status === 'added') added.push({ id: res.file.id, name: res.file.name })
-      else failed.push(res.message)
-    }
-    setBusy(null)
-    setProblems(failed)
-    if (added.length > 0) {
-      clearFilters()
-      setFresh(added.map((a) => a.id))
-      window.setTimeout(() => setFresh([]), 2400)
-      const what = added.length === 1 ? added[0].name : `${added.length} files`
-      const plural = added.length > 1
-      setNotice({
-        ok: true,
-        text: `Saved ${what} on this device. ${online ? `${plural ? 'They are' : 'It is'} uploading to your account in the background.` : `You are offline, so ${plural ? 'they' : 'it'} will upload when you are back online.`}`,
-      })
-    }
+    const added = await save(list)
+    if (added.length === 0) return
+    clearFilters()
+    setFresh(added)
+    window.setTimeout(() => setFresh([]), 2400)
   }
 
   const onPick = (list: FileList | null) => {
@@ -237,7 +220,7 @@ export function FilesView({ files, waiting, ready, error, store, online, cloudMe
             <ul>
               <AnimatePresence initial={false}>
                 {shown.map((f) => (
-                  <FileRow key={f.id} file={f} fresh={fresh.includes(f.id)} waiting={waiting.includes(f.id)} activeTag={activeTag} onStar={() => void store.setStarred(f.id, !f.starred)} onOpen={() => setEditingId(f.id)} onTag={(t) => setTag(activeTag === t ? null : t)} />
+                  <FileRow key={f.id} file={f} fresh={fresh.includes(f.id)} waiting={waiting.includes(f.id)} activeTag={activeTag} noteLabel={notes ? noteInfo(notes, f.note_id)?.label : null} onStar={() => void store.setStarred(f.id, !f.starred)} onOpen={() => setEditingId(f.id)} onTag={(t) => setTag(activeTag === t ? null : t)} />
                 ))}
               </AnimatePresence>
             </ul>
@@ -245,7 +228,7 @@ export function FilesView({ files, waiting, ready, error, store, online, cloudMe
         </div>
       </div>
 
-      <FileSheet file={editing} store={store} waiting={!!editing && waiting.includes(editing.id)} onClose={() => setEditingId(null)} onDelete={() => editing && void remove(editing.id)} />
+      <FileSheet file={editing} store={store} waiting={!!editing && waiting.includes(editing.id)} attachedTo={notes && editing ? noteInfo(notes, editing.note_id) : null} onDetach={() => editing && void store.attachTo(editing.id, null)} onClose={() => setEditingId(null)} onDelete={() => editing && void remove(editing.id)} />
     </Card>
   )
 }

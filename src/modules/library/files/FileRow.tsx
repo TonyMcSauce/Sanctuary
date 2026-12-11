@@ -16,6 +16,7 @@ export function FileRow({
   onOpen,
   onTag,
   activeTag,
+  noteLabel,
 }: {
   file: LibraryFile
   /** Just added, so it gets a brief highlight. */
@@ -26,6 +27,8 @@ export function FileRow({
   onOpen: () => void
   onTag: (tag: string) => void
   activeTag: string | null
+  /** The note this file is attached to, in words. */
+  noteLabel?: string | null
 }) {
   const Icon = ICONS[kindOf(f.content_type)]
   return (
@@ -54,6 +57,7 @@ export function FileRow({
             </span>
           )}
         </p>
+        {noteLabel && <p className="mt-0.5 text-[0.82rem] text-ink-3 [overflow-wrap:anywhere]">Attached to {noteLabel}</p>}
         {f.tags.length > 0 && (
           <ul className="mt-2 flex flex-wrap gap-1.5">
             {f.tags.map((t) => (

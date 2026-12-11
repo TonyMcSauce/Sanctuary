@@ -249,3 +249,8 @@ export const UploadIcon = (p: IconProps) => (
     <path d="M12 15.5v-11M7.5 9 12 4.5 16.5 9M5 19.5h14" />
   </svg>
 )
+export const PaperclipIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="m19.5 11.5-7.2 7.2a4.5 4.5 0 0 1-6.4-6.4l7.5-7.5a3 3 0 0 1 4.3 4.2l-7.5 7.5a1.5 1.5 0 0 1-2.1-2.1l6.8-6.8" />
+  </svg>
+)

@@ -84,3 +84,25 @@ export function filterFiles(list: LibraryFile[], filter: FileFilter = {}): Libra
     .filter((f) => !q || [f.name, ...f.tags].some((s) => s.toLowerCase().includes(q)))
     .sort((a, b) => Number(b.starred) - Number(a.starred) || b.created_at.localeCompare(a.created_at))
 }
+
+const newestFirst = (a: LibraryFile, b: LibraryFile) => b.created_at.localeCompare(a.created_at)
+
+/** The live files attached to one note, newest first. */
+export const attachedTo = (list: LibraryFile[], noteId: string): LibraryFile[] => list.filter((f) => isLive(f) && f.note_id === noteId).sort(newestFirst)
+
+/** Live files that could be attached to this note: everything not already on it, narrowed by what was typed. */
+export function attachable(list: LibraryFile[], noteId: string, query = ''): LibraryFile[] {
+  const q = query.trim().toLowerCase()
+  return list
+    .filter((f) => isLive(f) && f.note_id !== noteId)
+    .filter((f) => !q || [f.name, ...f.tags].some((s) => s.toLowerCase().includes(q)))
+    .sort(newestFirst)
+}
+
+/** Says where a file is attached, in words. A note that has been deleted for good no longer has a page to open. */
+export function noteInfo(notes: { id: string; title: string }[], noteId: string | null): { label: string; href: string | null } | null {
+  if (!noteId) return null
+  const note = notes.find((n) => n.id === noteId)
+  if (!note) return { label: 'a note that is no longer here', href: null }
+  return { label: note.title.trim() || 'Untitled note', href: `/notes/${noteId}` }
+}

@@ -23,7 +23,7 @@ This repository contains Milestones 1 to 5: foundation, notes, the offline engin
 | Notes: rich editor, folders, tags, favourites, pins, search, Trash, automatic saving, backup export | Done (Milestone 2) |
 | Tasks (due dates and times, priority, tags, subtasks, quick add), Journal (daily entries, mood, prompts), Calendar, in app reminders | Done (Milestone 4) |
 | Private vault: end to end encrypted notes, passphrase and recovery key, automatic locking, optional device unlock, encrypted offline copy | Done (Milestone 5) |
-| Library | Bookmarks and Files done (add, drag and drop, search, filter, star, tag, rename, preview, save a copy, undo delete). Attachments to notes and voice notes are listed as next |
+| Library | Bookmarks and Files done (add, drag and drop, search, filter, star, tag, rename, preview, save a copy, undo delete). Files can be attached to notes from the paperclip in the note header (attach new or from the Library, detach with undo). Voice notes are listed as next |
 | App feel: sheets pull down to close and lock the page behind them, long titles wrap, larger touch targets, quiet updates with a short "What's new" | Done |
 | Offline first writes, upload queue, sync between devices, conflict handling that keeps both versions | Done (Milestone 3) |
 
