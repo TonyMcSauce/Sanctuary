@@ -43,7 +43,7 @@ export function VaultNotes() {
               <li key={n.id}>
                 <button onClick={() => select(n.id)} className={cn('block w-full rounded-2xl px-3.5 py-3 text-left transition-colors', n.id === selectedId ? 'row-active' : 'hover:bg-[var(--line)]')}>
                   <span className="flex items-baseline justify-between gap-3">
-                    <span className="truncate font-semibold">{n.title.trim() || 'Untitled'}</span>
+                    <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{n.title.trim() || 'Untitled'}</span>
                     <span className="shrink-0 text-[0.78rem] text-ink-3">{when(n.updated_at)}</span>
                   </span>
                   {n.text.trim() && <span className="mt-0.5 block truncate text-[0.86rem] text-ink-2">{n.text.trim().slice(0, 90)}</span>}

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { MAX_BOOKMARK_NOTE, MAX_BOOKMARK_TITLE } from '@/services/sync/protocol'
 import { hostOf } from '@/services/sync/bookmarkUrl'
-import { Button, Field, Sheet } from '@/ui'
+import { Button, Field, Sheet, SheetActions } from '@/ui'
 import { TrashIcon } from '@/ui/icons'
 import type { BookmarkPatch } from './store'
 import type { Bookmark } from './types'
@@ -44,12 +44,12 @@ function EditForm({ bookmark, onSave, onDelete }: { bookmark: Bookmark; onSave: 
         />
       </div>
       <Field label="Tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="reading, recipes" hint="Separate tags with commas." />
-      <div className="flex items-center justify-between gap-3 pt-1">
+      <SheetActions>
         <Button type="button" variant="danger" icon={<TrashIcon size={18} />} onClick={onDelete}>
           Delete
         </Button>
-        <Button type="submit">Save</Button>
-      </div>
+        <Button type="submit">Save bookmark</Button>
+      </SheetActions>
     </form>
   )
 }

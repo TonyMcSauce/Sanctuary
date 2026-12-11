@@ -89,7 +89,7 @@ function NoteLinks({ pinned }: { pinned: boolean }) {
       {list.map((n) => (
         <li key={n.id}>
           <button onClick={() => navigate(`/notes/${n.id}`)} className="block w-full rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-[var(--accent-soft)]">
-            <span className="block truncate font-medium">{displayTitle(n)}</span>
+            <span className="block font-medium [overflow-wrap:anywhere]">{displayTitle(n)}</span>
             {preview(n, 90) && <span className="block truncate text-[0.82rem] text-ink-2">{preview(n, 90)}</span>}
           </button>
         </li>
@@ -147,7 +147,7 @@ function TaskLines({ tasks, empty, today, compact }: { tasks: Task[]; empty: Rea
                   />
                 </svg>
               </motion.button>
-              <Link to="/tasks" className={`min-w-0 flex-1 truncate text-[0.95rem] transition-colors duration-300 ${done ? 'text-ink-3 line-through' : ''}`}>{t.title}</Link>
+              <Link to="/tasks" className={`min-w-0 flex-1 text-[0.95rem] [overflow-wrap:anywhere] transition-colors duration-300 ${done ? 'text-ink-3 line-through' : ''}`}>{t.title}</Link>
               {compact && <span className="shrink-0 text-[0.8rem] tabular-nums text-ink-3">{formatDue(t.due_date, t.due_time)}</span>}
             </motion.li>
           )

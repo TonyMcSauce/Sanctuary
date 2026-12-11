@@ -35,7 +35,7 @@ function NoteRow({ note, active, search }: { note: Note; active: boolean; search
         <span className="flex items-center gap-2">
           {note.pinned && <PinIcon size={14} className="shrink-0 text-accent" />}
           {note.kind === 'journal' && <span className="shrink-0 rounded-full bg-[var(--line)] px-2 py-0.5 text-[0.68rem] text-ink-2">Journal</span>}
-          <span className="min-w-0 flex-1 truncate font-medium">{displayTitle(note)}</span>
+          <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{displayTitle(note)}</span>
           <span className="shrink-0 text-[0.75rem] text-ink-3">{dateFormat.format(new Date(note.updated_at))}</span>
         </span>
         {preview(note) && <span className="mt-0.5 line-clamp-2 block text-[0.84rem] text-ink-2">{preview(note)}</span>}
@@ -77,7 +77,7 @@ function ListPane({ onOpenFilters, className }: { onOpenFilters: () => void; cla
     <section className={cn('flex min-h-0 flex-col', className)} aria-label="Notes list">
       <div className="flex items-center justify-between gap-2 pb-3">
         <div className="min-w-0">
-          <h1 className="display truncate text-[1.7rem] leading-tight">{title}</h1>
+          <h1 className="display text-[1.7rem] leading-tight [overflow-wrap:anywhere]">{title}</h1>
           <p className="text-[0.8rem] text-ink-3">{visible.length} {visible.length === 1 ? 'note' : 'notes'}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">

@@ -127,7 +127,7 @@ export default function TasksModule() {
               <p className="eyebrow mb-1">Journal</p>
               {dayEntries.length === 0 ? <p className="text-[0.9rem] text-ink-3">No entry for this day.</p> : dayEntries.map((j) => (
                 <button key={j.id} onClick={() => navigate(`/journal?day=${day}`)} className="block w-full rounded-lg px-2 py-2 text-left hover:bg-[var(--line)]">
-                  <span className="block truncate font-medium">{j.title || formatLong(day)}</span>
+                  <span className="block font-medium [overflow-wrap:anywhere]">{j.title || formatLong(day)}</span>
                   <span className="line-clamp-1 text-[0.82rem] text-ink-2">{j.plain_text}</span>
                 </button>
               ))}

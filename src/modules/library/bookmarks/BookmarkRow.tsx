@@ -56,7 +56,7 @@ export function BookmarkRow({
       className={cn('-mx-3 flex items-start gap-2 overflow-hidden rounded-2xl px-3 py-3 transition-colors duration-700', fresh ? 'bg-[var(--accent-soft)]' : 'hover:bg-[color-mix(in_oklab,var(--accent-soft)_55%,transparent)]')}
     >
       <div className="min-w-0 flex-1">
-        <a href={b.url} target="_blank" rel="noopener noreferrer" className="block truncate font-medium hover:text-accent">
+        <a href={b.url} target="_blank" rel="noopener noreferrer" className="block font-medium [overflow-wrap:anywhere] hover:text-accent">
           {displayTitle(b)}
         </a>
         <p className="truncate text-[0.82rem] text-ink-3">

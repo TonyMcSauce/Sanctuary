@@ -104,7 +104,7 @@ export function RemindersHost() {
             <span className="text-accent"><BellIcon size={20} /></span>
             <span className="min-w-0 flex-1">
               <span className="block text-[0.78rem] text-ink-3">Reminder, {formatDue(t.due_date, t.due_time)}</span>
-              <span className="block truncate font-medium">{t.title}</span>
+              <span className="block font-medium [overflow-wrap:anywhere]">{t.title}</span>
             </span>
             <Button size="sm" variant="glass" onClick={() => { void store.setCompleted(t.id, true); dismiss(t.id) }}>Done</Button>
             <Button size="sm" variant="ghost" onClick={() => dismiss(t.id)}>Dismiss</Button>
