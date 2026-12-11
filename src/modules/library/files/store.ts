@@ -1,7 +1,7 @@
 import { getAllRecords, getOutbox, getRecord, modifyRecord, openUserDatabase, putRecord, putRecords } from '@/services/local'
 import { MAX_FILE_BYTES } from '@/services/sync/protocol'
 import { cleanTags } from '../bookmarks/model'
-import { cleanFileName, cleanType, formatSize, isLive, MAX_FILE_LABEL } from './model'
+import { cleanFileName, cleanType, formatSize, INLINE_TYPES, isLive, MAX_FILE_LABEL } from './model'
 import type { FileBlob, LibraryFile } from './types'
 
 export interface FilesSnapshot {
@@ -179,12 +179,27 @@ export class FilesStore {
     }
   }
 
-  /** Makes a blob URL for showing or saving a file. Call `revoke` when finished with it. */
-  async open(id: string): Promise<{ url: string; type: string; revoke: () => void } | null> {
+  /** True when the bytes are already on this device, so opening needs no network and no data. */
+  async hasLocal(id: string): Promise<boolean> {
+    const db = this.requireDb()
+    return new Promise<boolean>((resolve, reject) => {
+      const request = db.transaction('file_blobs', 'readonly').objectStore('file_blobs').count(IDBKeyRange.only(id))
+      request.onsuccess = () => resolve(request.result > 0)
+      request.onerror = () => reject(request.error)
+    })
+  }
+
+  /**
+   * Makes a blob URL for showing or saving a file. Call `revoke` when finished with it. Only known safe types keep
+   * their type: anything else is handed over as plain bytes, so a blob URL can never be rendered as a page.
+   */
+  async open(id: string): Promise<{ url: string; type: string; inline: boolean; revoke: () => void } | null> {
     const got = await this.getBytes(id)
     if (!got) return null
-    const url = URL.createObjectURL(new Blob([got.bytes], { type: got.type }))
-    return { url, type: got.type, revoke: () => URL.revokeObjectURL(url) }
+    const inline = INLINE_TYPES.has(got.type)
+    const type = inline ? got.type : 'application/octet-stream'
+    const url = URL.createObjectURL(new Blob([got.bytes], { type }))
+    return { url, type, inline, revoke: () => URL.revokeObjectURL(url) }
   }
 
   exportData() {

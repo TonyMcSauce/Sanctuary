@@ -26,6 +26,17 @@ export function cleanFileName(raw: string | undefined, fallback = 'File'): strin
   return name.slice(0, MAX_FILE_NAME - ext.length) + ext
 }
 
+/**
+ * Types that are safe to show in the page or open in a tab. This matches the Worker's list. Anything else is only ever
+ * offered as a download, so a stored .html or .svg can never run script on Sanctuary's own address.
+ */
+export const INLINE_TYPES: ReadonlySet<string> = new Set([
+  'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif',
+  'application/pdf',
+  'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/ogg', 'audio/wav', 'audio/webm',
+  'video/mp4', 'video/webm', 'video/quicktime',
+])
+
 export type FileKind = 'image' | 'pdf' | 'audio' | 'video' | 'other'
 export function kindOf(type: string): FileKind {
   if (type === 'application/pdf') return 'pdf'
@@ -42,6 +53,15 @@ export function formatSize(bytes: number): string {
   if (kb < 1024) return `${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`
   const mb = kb / 1024
   return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`
+}
+
+export const KIND_LABELS: Record<FileKind, string> = { image: 'Images', pdf: 'PDFs', audio: 'Audio', video: 'Video', other: 'Other' }
+
+/** Which kinds are in use on live files, so only filters that lead somewhere are offered. */
+export function kindCounts(list: LibraryFile[]): { kind: FileKind; count: number }[] {
+  const counts = new Map<FileKind, number>()
+  for (const f of list.filter(isLive)) counts.set(kindOf(f.content_type), (counts.get(kindOf(f.content_type)) ?? 0) + 1)
+  return (Object.keys(KIND_LABELS) as FileKind[]).filter((k) => counts.has(k)).map((kind) => ({ kind, count: counts.get(kind)! }))
 }
 
 export const MAX_FILE_LABEL = formatSize(MAX_FILE_BYTES)

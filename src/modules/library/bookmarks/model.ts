@@ -1,7 +1,7 @@
 import { hostOf } from '@/services/sync/bookmarkUrl'
 import type { Bookmark } from './types'
 
-export const isLive = (b: Bookmark) => !b.deleted_at
+export const isLive = (b: { deleted_at: string | null }) => !b.deleted_at
 
 /** A readable default title: the site name, for example "example.com". */
 export const defaultTitle = (url: string) => hostOf(url)
@@ -36,7 +36,7 @@ export function filterBookmarks(list: Bookmark[], filter: BookmarkFilter = {}): 
 }
 
 /** Every tag in use on live bookmarks, most used first. */
-export function tagCounts(list: Bookmark[]): { tag: string; count: number }[] {
+export function tagCounts(list: { tags: string[]; deleted_at: string | null }[]): { tag: string; count: number }[] {
   const counts = new Map<string, number>()
   for (const b of list.filter(isLive)) for (const t of b.tags) counts.set(t, (counts.get(t) ?? 0) + 1)
   return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))

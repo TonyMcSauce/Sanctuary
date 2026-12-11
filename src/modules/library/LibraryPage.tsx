@@ -2,14 +2,13 @@ import { motion } from 'framer-motion'
 import { Card, CardHeader, Pill, rise, stagger } from '@/ui'
 import { LibraryIcon } from '@/ui/icons'
 import { BookmarksSection } from './bookmarks/BookmarksSection'
+import { FilesSection } from './files/FilesSection'
 
 const PLANNED = [
-  { title: 'PDFs and documents', body: 'Keep the files you refer to in one place, ready to open.' },
-  { title: 'Images and attachments', body: 'Save photos and screenshots, and attach them to your notes.' },
-  { title: 'Folders and tags', body: 'Organise files the way you already think.' },
-  { title: 'Search and previews', body: 'Find a document by its name or the words inside it, and glance at it without leaving the page.' },
-  { title: 'Personal records', body: 'Important papers, kept together and easy to find.' },
-  { title: 'Reference material', body: 'The things you look up again and again.' },
+  { title: 'Attach files to notes', body: 'Keep a receipt or a photo right next to the note it belongs to.' },
+  { title: 'Voice notes', body: 'Record a thought and keep it with everything else.' },
+  { title: 'Search inside documents', body: 'Find a file by the words inside it, not only by its name.' },
+  { title: 'Encrypted files in your vault', body: 'Private papers, sealed on your device before they go anywhere.' },
 ]
 
 export function LibraryPage() {
@@ -22,12 +21,15 @@ export function LibraryPage() {
 
       <motion.div variants={stagger} initial="hidden" animate="show" className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <motion.div variants={rise} className="min-w-0">
-          <BookmarksSection />
+          <div className="flex flex-col gap-6">
+            <FilesSection />
+            <BookmarksSection />
+          </div>
         </motion.div>
         <motion.div variants={rise} className="min-w-0">
           <Card>
-            <CardHeader icon={<LibraryIcon size={18} />} title="Still to come" action={<Pill>Not built yet</Pill>} />
-            <p className="mb-3 text-[0.9rem] text-ink-2">Bookmarks are ready to use. These parts of the Library arrive in Milestone 6.</p>
+            <CardHeader icon={<LibraryIcon size={18} />} title="Still to come" action={<Pill>Next up</Pill>} />
+            <p className="mb-3 text-[0.9rem] text-ink-2">Files and bookmarks are ready to use. These parts of the Library are next.</p>
             <ul className="flex flex-col gap-2">
               {PLANNED.map((f) => (
                 <li key={f.title} className="glass rounded-2xl px-4 py-3">

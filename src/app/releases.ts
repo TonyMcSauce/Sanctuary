@@ -9,6 +9,14 @@ export interface Release {
 /** What changed, in plain words, newest release first. Add a line here with every version bump. */
 export const RELEASES: Release[] = [
   {
+    v: '0.7.0',
+    items: [
+      'Your Library now holds files. Add PDFs, photos and documents, and they are kept on this device and uploaded to your account.',
+      'Search, filter, star and tag your files, and rename them whenever you like.',
+      'Files you add offline wait safely and upload on their own once you are back online.',
+    ],
+  },
+  {
     v: '0.6.0',
     items: [
       'Pull a sheet down by its handle or title to close it. The page behind it now stays still.',

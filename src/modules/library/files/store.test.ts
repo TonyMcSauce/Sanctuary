@@ -92,6 +92,29 @@ describe('changing files', () => {
 })
 
 describe('opening files', () => {
+  it('knows whether the bytes are already on this device', async () => {
+    const res = await store.add(pic('A.png', 7))
+    if (res.status !== 'added') throw new Error('expected added')
+    expect(await store.hasLocal(res.file.id)).toBe(true)
+    expect(await store.hasLocal('not-here-0001')).toBe(false)
+  })
+
+  it('never hands out a page type: only safe types keep their type in the blob', async () => {
+    const urls: Blob[] = []
+    const real = URL.createObjectURL
+    URL.createObjectURL = (b: Blob | MediaSource) => (urls.push(b as Blob), 'blob:test')
+    try {
+      const html = await store.add(pic('page.html', 12, 'text/html'))
+      const png = await store.add(pic('a.png', 12, 'image/png'))
+      if (html.status !== 'added' || png.status !== 'added') throw new Error('expected added')
+      expect(await store.open(html.file.id)).toMatchObject({ inline: false, type: 'application/octet-stream' })
+      expect(await store.open(png.file.id)).toMatchObject({ inline: true, type: 'image/png' })
+      expect(urls.map((b) => b.type)).toEqual(['application/octet-stream', 'image/png'])
+    } finally {
+      URL.createObjectURL = real
+    }
+  })
+
   it('opens from this device without any network', async () => {
     const res = await store.add(pic('A.png', 7))
     if (res.status !== 'added') throw new Error('expected added')
