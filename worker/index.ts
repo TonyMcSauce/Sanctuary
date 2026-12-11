@@ -9,7 +9,7 @@ export default {
       const blocked = await overLimit(env.API_LIMITER, request)
       if (blocked) return blocked
       try {
-        return await handleApi(request, env.DB, createVerifier(env.FIREBASE_PROJECT_ID))
+        return await handleApi(request, env.DB, createVerifier(env.FIREBASE_PROJECT_ID), env.FILES)
       } catch (error) {
         // Name and a short message only: enough to diagnose a failing request, never request content.
         const detail = error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 160) : 'unknown'

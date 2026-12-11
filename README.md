@@ -85,6 +85,8 @@ Sync needs one D1 database and the Worker in `worker/`, both already described i
 3. Set `FIREBASE_PROJECT_ID` in `wrangler.jsonc` to your Firebase project id. Tokens issued for any other project are rejected.
 4. Deploy as below. Requests to `/api/*` always run the Worker, everything else is served as static files.
 
+**File storage (in progress, Milestone 6).** Files are kept in Cloudflare R2, one object per file under the signed in account's id. To switch it on: enable R2 in the Cloudflare dashboard, run `npx wrangler r2 bucket create sanctuary-files`, then uncomment the `r2_buckets` block in `wrangler.jsonc`. Until then the file routes answer `files_not_ready`. Uploads are capped at 25 MB, and anything that could run script (HTML, SVG) is served only as a download.
+
 Checks run locally with `npm test` (Worker logic runs against real SQL) and `npm run typecheck`.
 
 ### 3. Deploy to Cloudflare

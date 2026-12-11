@@ -1,5 +1,6 @@
 import { MAX_PUSH_ITEMS, MAX_VAULT_PUSH_ITEMS, type PushResponse } from '../src/services/sync/protocol'
 import type { VerifyToken } from './auth'
+import { fileIdFromRoute, handleFile } from './files'
 import { changeVaultKey, pull, pushBookmark, pushFolder, pushNote, pushTask, pushVaultItem } from './db'
 import { isInt, isObject, parseBookmark, parseBookmarkFields, parseFolder, parseMeta, parseNote, parseTask, parseTaskFields, parseVaultItem, parseVaultKeyRequest } from './validate'
 
@@ -9,6 +10,8 @@ export interface Env {
   FIREBASE_PROJECT_ID: string
   /** Optional so local development and tests need no limiter. */
   API_LIMITER?: RateLimit
+  /** File storage. Optional until the R2 bucket exists: file routes then answer 503 "files_not_ready". */
+  FILES?: R2Bucket
 }
 
 const MAX_BODY = 6_000_000
@@ -21,12 +24,13 @@ const json = (data: unknown, status = 200) =>
 const fail = (status: number, error: string) => json({ error }, status)
 
 /** All API routing. `verify` is injected so tests can use their own signing keys. */
-export async function handleApi(request: Request, db: D1Database, verify: VerifyToken): Promise<Response> {
+export async function handleApi(request: Request, db: D1Database, verify: VerifyToken, files?: R2Bucket): Promise<Response> {
   const url = new URL(request.url)
   const route = url.pathname.replace(/\/+$/, '')
 
   if (route === '/api/health') return request.method === 'GET' ? json({ ok: true }) : fail(405, 'method_not_allowed')
-  if (route !== '/api/sync/push' && route !== '/api/sync/pull' && route !== '/api/vault/key') return fail(404, 'not_found')
+  const fileId = fileIdFromRoute(route)
+  if (!fileId && route !== '/api/sync/push' && route !== '/api/sync/pull' && route !== '/api/vault/key') return fail(404, 'not_found')
 
   const header = request.headers.get('authorization') ?? ''
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
@@ -37,6 +41,8 @@ export async function handleApi(request: Request, db: D1Database, verify: Verify
   } catch {
     return fail(401, 'invalid_token')
   }
+
+  if (fileId) return handleFile(request, uid, fileId, files)
 
   if (route === '/api/sync/pull') {
     if (request.method !== 'GET') return fail(405, 'method_not_allowed')
