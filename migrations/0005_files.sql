@@ -1,4 +1,4 @@
--- Milestone 6: details about each file in the Library. The bytes themselves live in R2 (see worker/files.ts).
+-- Milestone 6: details about each file in the Library. The bytes themselves live in Workers KV (see worker/files.ts).
 -- Additive only, so the previous release keeps working against this schema.
 -- Files are plain details like notes and tasks. They are not part of the end to end encrypted vault.
 
