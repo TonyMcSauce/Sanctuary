@@ -65,6 +65,19 @@ describe('local database', () => {
   })
 })
 
+describe('upgrade to version 6', () => {
+  it('adds the file stores and keeps everything that was already there', async () => {
+    const v5 = await openUserDatabase('uid-v6', 5)
+    await putRecord(v5, 'notes', { id: 'n1', title: 'Keep me' })
+    v5.close()
+    await closeAllDatabases()
+    const v6 = await openUserDatabase('uid-v6', 6)
+    expect(v6.objectStoreNames.contains('files')).toBe(true)
+    expect(v6.objectStoreNames.contains('file_blobs')).toBe(true)
+    expect(await getRecord(v6, 'notes', 'n1')).toMatchObject({ title: 'Keep me' })
+  })
+})
+
 describe('modifyRecord', () => {
   it('reads and writes atomically and can decline to write', async () => {
     const db = await openUserDatabase('uid')

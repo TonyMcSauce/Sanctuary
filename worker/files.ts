@@ -4,7 +4,9 @@
  * links to notes) is a separate, later step and travels through normal sync.
  */
 
-export const MAX_FILE_BYTES = 25 * 1024 * 1024
+import { MAX_FILE_BYTES } from '../src/services/sync/protocol'
+
+export { MAX_FILE_BYTES }
 
 /** File ids are made by the app (random, url safe). Anything else is refused before it can reach a key. */
 const FILE_ID = /^[A-Za-z0-9_-]{8,64}$/
@@ -35,19 +37,43 @@ export const fileIdFromRoute = (route: string): string | null => {
   return m && FILE_ID.test(m[1]) ? m[1] : null
 }
 
+/** Reads a request body, giving up (null) as soon as it grows past `limit` bytes. */
+async function readCapped(request: Request, limit: number): Promise<ArrayBuffer | null> {
+  if (!request.body) return new ArrayBuffer(0)
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > limit) {
+      await reader.cancel().catch(() => undefined)
+      return null
+    }
+    chunks.push(value)
+  }
+  const out = new Uint8Array(total)
+  let at = 0
+  for (const c of chunks) {
+    out.set(c, at)
+    at += c.byteLength
+  }
+  return out.buffer
+}
+
 /** Serves PUT (upload), GET (download or preview) and DELETE for /api/files/:id. */
 export async function handleFile(request: Request, uid: string, id: string, bucket: R2Bucket | undefined): Promise<Response> {
   if (!bucket) return fail(503, 'files_not_ready')
   const key = keyFor(uid, id)
 
   if (request.method === 'PUT') {
-    const declared = Number(request.headers.get('content-length'))
-    if (!Number.isInteger(declared) || declared < 0) return fail(411, 'length_required')
-    if (declared === 0) return fail(400, 'empty_file')
-    if (declared > MAX_FILE_BYTES) return fail(413, 'too_large')
-    const bytes = await request.arrayBuffer()
-    // Trust the bytes that actually arrived, not the header.
-    if (bytes.byteLength > MAX_FILE_BYTES) return fail(413, 'too_large')
+    // A header that already says too big is refused without reading anything.
+    const declared = request.headers.get('content-length')
+    if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > MAX_FILE_BYTES)) return fail(413, 'too_large')
+    // The header can be missing or wrong, so the bytes are counted as they arrive and the read stops at the limit.
+    const bytes = await readCapped(request, MAX_FILE_BYTES)
+    if (!bytes) return fail(413, 'too_large')
     if (bytes.byteLength === 0) return fail(400, 'empty_file')
     const asked = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
     const contentType = INLINE_TYPES.has(asked) ? asked : FALLBACK_TYPE

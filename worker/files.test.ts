@@ -2,27 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createVerifier } from './auth'
 import { handleApi } from './handler'
 import { MAX_FILE_BYTES } from './files'
-import { createKeys, createTestDb, PROJECT } from './test-utils'
-
-/** An in-memory R2 look-alike. */
-function fakeBucket() {
-  const store = new Map<string, { bytes: ArrayBuffer; contentType?: string }>()
-  const bucket = {
-    put: async (key: string, value: ArrayBuffer, opts?: { httpMetadata?: { contentType?: string } }) => void store.set(key, { bytes: value, contentType: opts?.httpMetadata?.contentType }),
-    get: async (key: string, opts?: { range?: Headers }) => {
-      const hit = store.get(key)
-      if (!hit) return null
-      const range = opts?.range?.get('range')
-      const m = range ? /bytes=(\d+)-(\d*)/.exec(range) : null
-      const offset = m ? Number(m[1]) : 0
-      const end = m && m[2] ? Number(m[2]) : hit.bytes.byteLength - 1
-      const slice = m ? hit.bytes.slice(offset, end + 1) : hit.bytes
-      return { body: new Blob([slice]).stream(), size: hit.bytes.byteLength, httpMetadata: { contentType: hit.contentType }, range: m ? { offset, length: slice.byteLength } : undefined }
-    },
-    delete: async (key: string) => void store.delete(key),
-  }
-  return { bucket: bucket as unknown as R2Bucket, store }
-}
+import { createKeys, createTestDb, fakeBucket, PROJECT } from './test-utils'
 
 let db: D1Database
 let keys: Awaited<ReturnType<typeof createKeys>>
@@ -85,6 +65,9 @@ describe('files', () => {
     const big = await call('/api/files/photo-0001', a, { method: 'PUT', body: bytes(10), headers: { 'content-length': String(MAX_FILE_BYTES + 1), 'content-type': 'image/png' } })
     expect(big.status).toBe(413)
     expect(await big.json()).toEqual({ error: 'too_large' })
+    const noHeader = await call('/api/files/photo-0003', a, { method: 'PUT', body: new Uint8Array(MAX_FILE_BYTES + 1), headers: { 'content-type': 'image/png' } })
+    expect(noHeader.status).toBe(413) // no length header: the bytes themselves are counted
+    expect(files.store.size).toBe(0)
     const empty = await put('photo-0002', a, bytes(0))
     expect(empty.status).toBe(400)
     expect(await empty.json()).toEqual({ error: 'empty_file' })

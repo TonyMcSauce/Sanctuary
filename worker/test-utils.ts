@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { readdirSync, readFileSync } from 'node:fs'
 import { generateKeyPair, SignJWT } from 'jose'
-import type { BookmarkWire, NoteWire, TaskWire } from '../src/services/sync/protocol'
+import type { BookmarkWire, FileWire, NoteWire, TaskWire } from '../src/services/sync/protocol'
 
 type Param = string | number | null
 
@@ -72,3 +72,28 @@ export const bookmark = (over: Partial<BookmarkWire> & { id: string }): Bookmark
   version: 1, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', deleted_at: null,
   url: 'https://example.com/read', title: 'Example', note: '', tags: [], starred: false, ...over,
 })
+
+export const file = (over: Partial<FileWire> & { id: string }): FileWire => ({
+  version: 1, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', deleted_at: null,
+  name: 'holiday.png', content_type: 'image/png', size: 2048, note_id: null, tags: [], starred: false, ...over,
+})
+
+/** An in-memory R2 look-alike. */
+export function fakeBucket() {
+  const store = new Map<string, { bytes: ArrayBuffer; contentType?: string }>()
+  const bucket = {
+    put: async (key: string, value: ArrayBuffer, opts?: { httpMetadata?: { contentType?: string } }) => void store.set(key, { bytes: value, contentType: opts?.httpMetadata?.contentType }),
+    get: async (key: string, opts?: { range?: Headers }) => {
+      const hit = store.get(key)
+      if (!hit) return null
+      const range = opts?.range?.get('range')
+      const m = range ? /bytes=(\d+)-(\d*)/.exec(range) : null
+      const offset = m ? Number(m[1]) : 0
+      const end = m && m[2] ? Number(m[2]) : hit.bytes.byteLength - 1
+      const slice = m ? hit.bytes.slice(offset, end + 1) : hit.bytes
+      return { body: new Blob([slice]).stream(), size: hit.bytes.byteLength, httpMetadata: { contentType: hit.contentType }, range: m ? { offset, length: slice.byteLength } : undefined }
+    },
+    delete: async (key: string) => void store.delete(key),
+  }
+  return { bucket: bucket as unknown as R2Bucket, store }
+}

@@ -23,7 +23,7 @@ This repository contains Milestones 1 to 5: foundation, notes, the offline engin
 | Notes: rich editor, folders, tags, favourites, pins, search, Trash, automatic saving, backup export | Done (Milestone 2) |
 | Tasks (due dates and times, priority, tags, subtasks, quick add), Journal (daily entries, mood, prompts), Calendar, in app reminders | Done (Milestone 4) |
 | Private vault: end to end encrypted notes, passphrase and recovery key, automatic locking, optional device unlock, encrypted offline copy | Done (Milestone 5) |
-| Library | Bookmarks done. Files, attachments and voice notes are marked "Coming in Milestone 6" |
+| Library | Bookmarks done. File storage and sync are built underneath (details sync, an offline upload queue, on demand download), with no screen yet. Attachments and voice notes are marked "Coming in Milestone 6" |
 | App feel: sheets pull down to close and lock the page behind them, long titles wrap, larger touch targets, quiet updates with a short "What's new" | Done |
 | Offline first writes, upload queue, sync between devices, conflict handling that keeps both versions | Done (Milestone 3) |
 
@@ -85,7 +85,9 @@ Sync needs one D1 database and the Worker in `worker/`, both already described i
 3. Set `FIREBASE_PROJECT_ID` in `wrangler.jsonc` to your Firebase project id. Tokens issued for any other project are rejected.
 4. Deploy as below. Requests to `/api/*` always run the Worker, everything else is served as static files.
 
-**File storage (in progress, Milestone 6).** Files are kept in Cloudflare R2, one object per file under the signed in account's id. To switch it on: enable R2 in the Cloudflare dashboard, run `npx wrangler r2 bucket create sanctuary-files`, then uncomment the `r2_buckets` block in `wrangler.jsonc`. Until then the file routes answer `files_not_ready`. Uploads are capped at 25 MB, and anything that could run script (HTML, SVG) is served only as a download.
+**File storage (in progress, Milestone 6).** Files are kept in Cloudflare R2, one object per file under the signed in account's id. To switch it on: enable R2 in the Cloudflare dashboard, run `npx wrangler r2 bucket create sanctuary-files`, then uncomment the `r2_buckets` block in `wrangler.jsonc`. Until then the file routes answer `files_not_ready`. Uploads are capped at 25 MB, and anything that could run script (HTML, SVG) is served only as a download. Apply `migrations/0005_files.sql` (additive) before deploying a Worker that syncs file details.
+
+**How files behave.** Adding a file saves its details and its bytes on the device in one step, then queues both. Details sync like bookmarks (field by field, deletes are carried to other devices). The bytes upload after the details, oldest first, and wait quietly if you are offline or file storage is not switched on yet. Another device fetches the bytes the first time you open a file and keeps a copy, so it opens offline afterwards. Settings cannot remove local data while any file is still waiting to upload.
 
 Checks run locally with `npm test` (Worker logic runs against real SQL) and `npm run typecheck`.
 

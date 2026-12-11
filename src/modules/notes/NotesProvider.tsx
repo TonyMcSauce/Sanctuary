@@ -3,6 +3,7 @@ import { authService } from '@/services/auth'
 import { requestPersistentStorage } from '@/services/local'
 import { SyncEngine } from '@/services/sync/engine'
 import { BookmarksStore, type BookmarksSnapshot } from '@/modules/library/bookmarks/store'
+import { FilesStore, type FilesSnapshot } from '@/modules/library/files/store'
 import { TasksStore, type TasksSnapshot } from '@/modules/tasks/store'
 import { VaultStore, type VaultSnapshot } from '@/modules/vault/store'
 import { NotesStore, type NotesSnapshot } from './store'
@@ -10,6 +11,7 @@ import { NotesStore, type NotesSnapshot } from './store'
 const StoreContext = createContext<NotesStore | null>(null)
 const TasksContext = createContext<TasksStore | null>(null)
 const BookmarksContext = createContext<BookmarksStore | null>(null)
+const FilesContext = createContext<FilesStore | null>(null)
 const SyncContext = createContext<SyncEngine | null>(null)
 const VaultContext = createContext<VaultStore | null>(null)
 
@@ -18,6 +20,7 @@ export function NotesProvider({ uid, children }: { uid: string; children: ReactN
   const store = useMemo(() => new NotesStore(uid), [uid])
   const tasks = useMemo(() => new TasksStore(uid), [uid])
   const bookmarks = useMemo(() => new BookmarksStore(uid), [uid])
+  const files = useMemo(() => new FilesStore(uid), [uid])
   // The vault needs the engine (to reach the cloud) and the engine needs the vault (to refresh it), so they are made together.
   const { engine, vault } = useMemo(() => {
     const holder: { vault: VaultStore | null } = { vault: null }
@@ -29,19 +32,22 @@ export function NotesProvider({ uid, children }: { uid: string; children: ReactN
         await store.refresh()
         await tasks.refresh()
         await bookmarks.refresh()
+        await files.refresh()
         await holder.vault?.refresh()
       },
     })
     holder.vault = new VaultStore(uid, engine)
     return { engine, vault: holder.vault }
-  }, [uid, store, tasks, bookmarks])
+  }, [uid, store, tasks, bookmarks, files])
   useEffect(() => {
     store.onLocalWrite = () => engine.schedule()
     tasks.onLocalWrite = () => engine.schedule()
     bookmarks.onLocalWrite = () => engine.schedule()
+    files.onLocalWrite = () => engine.schedule()
+    files.download = (id) => engine.downloadFile(id)
     vault.onLocalWrite = () => engine.schedule()
     let cancelled = false
-    void Promise.all([store.init(), tasks.init(), bookmarks.init()]).then(() => {
+    void Promise.all([store.init(), tasks.init(), bookmarks.init(), files.init()]).then(() => {
       if (cancelled) return
       engine.start()
       void vault.init()
@@ -52,21 +58,26 @@ export function NotesProvider({ uid, children }: { uid: string; children: ReactN
       store.onLocalWrite = null
       tasks.onLocalWrite = null
       bookmarks.onLocalWrite = null
+      files.onLocalWrite = null
+      files.download = null
       vault.onLocalWrite = null
       engine.stop()
       store.dispose()
       tasks.dispose()
       bookmarks.dispose()
+      files.dispose()
       vault.dispose()
     }
-  }, [store, tasks, bookmarks, engine, vault])
+  }, [store, tasks, bookmarks, files, engine, vault])
   return (
     <StoreContext.Provider value={store}>
       <TasksContext.Provider value={tasks}>
         <BookmarksContext.Provider value={bookmarks}>
-          <SyncContext.Provider value={engine}>
-            <VaultContext.Provider value={vault}>{children}</VaultContext.Provider>
-          </SyncContext.Provider>
+          <FilesContext.Provider value={files}>
+            <SyncContext.Provider value={engine}>
+              <VaultContext.Provider value={vault}>{children}</VaultContext.Provider>
+            </SyncContext.Provider>
+          </FilesContext.Provider>
         </BookmarksContext.Provider>
       </TasksContext.Provider>
     </StoreContext.Provider>
@@ -112,6 +123,18 @@ export function useBookmarksStore(): BookmarksStore {
 
 export function useBookmarks(): BookmarksSnapshot & { store: BookmarksStore } {
   const store = useBookmarksStore()
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  return { ...snapshot, store }
+}
+
+export function useFilesStore(): FilesStore {
+  const store = useContext(FilesContext)
+  if (!store) throw new Error('useFilesStore must be used inside NotesProvider')
+  return store
+}
+
+export function useFiles(): FilesSnapshot & { store: FilesStore } {
+  const store = useFilesStore()
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   return { ...snapshot, store }
 }

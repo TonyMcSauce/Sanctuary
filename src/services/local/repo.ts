@@ -48,6 +48,21 @@ export async function putRecord<T extends { id: string }>(db: IDBDatabase, store
 }
 
 /**
+ * Several records written together, each into its own store, with the uploads queued in the SAME transaction.
+ * Either everything is saved and queued or nothing is. Used when one action touches two stores, such as a new
+ * file (its details and its bytes).
+ */
+export async function putRecords(db: IDBDatabase, writes: { store: StoreName; record: { id: string }; track?: boolean }[]): Promise<void> {
+  const stores = [...new Set(writes.map((w) => w.store)), 'outbox']
+  const tx = db.transaction(stores, 'readwrite')
+  for (const w of writes) {
+    tx.objectStore(w.store).put(w.record)
+    if (w.track ?? true) queue(tx, w.store, w.record.id)
+  }
+  await done(tx)
+}
+
+/**
  * Atomic read-modify-write. The current stored record is read and the replacement is
  * written inside ONE transaction, so a stale in-memory copy can never overwrite newer
  * data. Return null from `change` to write nothing. Resolves with what was written.

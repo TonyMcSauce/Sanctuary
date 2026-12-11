@@ -33,7 +33,7 @@ export async function syncTransaction<T extends { id: string }>(
   id: string,
   change: (current: T | undefined, entry: OutboxEntry | undefined) => { record?: T; clearOutbox?: boolean; extra?: { store: StoreName; record: { id: string } & Record<string, unknown>; queue?: boolean }[] },
 ): Promise<void> {
-  const stores = ['notes', 'folders', 'tasks', 'bookmarks', 'vault_items', 'vault_conflicts', 'outbox']
+  const stores = ['notes', 'folders', 'tasks', 'bookmarks', 'files', 'file_blobs', 'vault_items', 'vault_conflicts', 'outbox']
   const tx = db.transaction(stores, 'readwrite')
   const objectStore = tx.objectStore(store)
   const outbox = tx.objectStore('outbox')

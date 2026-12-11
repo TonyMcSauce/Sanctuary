@@ -1,5 +1,5 @@
 import type { VaultKeyRecord } from '../src/services/crypto/types'
-import type { BookmarkFields, BookmarkWire, FolderWire, NoteMeta, NoteWire, PushResult, TaskFields, TaskWire, VaultItemWire, VaultKeyRequest, VaultKeyResponse, WithSeq } from '../src/services/sync/protocol'
+import type { BookmarkFields, BookmarkWire, FileFields, FileWire, FolderWire, NoteMeta, NoteWire, PushResult, TaskFields, TaskWire, VaultItemWire, VaultKeyRequest, VaultKeyResponse, WithSeq } from '../src/services/sync/protocol'
 
 interface NoteRow {
   id: string; owner_id: string; seq: number; version: number; content_rev: number; created_at: string; updated_at: string
@@ -13,6 +13,10 @@ interface TaskRow {
 interface BookmarkRow {
   id: string; owner_id: string; seq: number; version: number; created_at: string; updated_at: string; deleted_at: string | null
   url: string; title: string; note: string; tags: string; starred: number
+}
+interface FileRow {
+  id: string; owner_id: string; seq: number; version: number; created_at: string; updated_at: string; deleted_at: string | null
+  name: string; content_type: string; size: number; note_id: string | null; tags: string; starred: number
 }
 interface FolderRow {
   id: string; owner_id: string; seq: number; version: number; created_at: string; updated_at: string
@@ -43,6 +47,10 @@ const taskFromRow = (r: TaskRow): WithSeq<TaskWire> => ({
 const bookmarkFromRow = (r: BookmarkRow): WithSeq<BookmarkWire> => ({
   id: r.id, seq: r.seq, version: r.version, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at,
   url: r.url, title: r.title, note: r.note, tags: JSON.parse(r.tags), starred: !!r.starred,
+})
+const fileFromRow = (r: FileRow): WithSeq<FileWire> => ({
+  id: r.id, seq: r.seq, version: r.version, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at,
+  name: r.name, content_type: r.content_type, size: r.size, note_id: r.note_id, tags: JSON.parse(r.tags), starred: !!r.starred,
 })
 const folderFromRow = (r: FolderRow): WithSeq<FolderWire> => ({
   id: r.id, seq: r.seq, version: r.version, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at, name: r.name, parent_id: r.parent_id,
@@ -229,15 +237,61 @@ export async function pushBookmark(db: D1Database, uid: string, incoming: Bookma
   return { id: incoming.id, status: 'rejected', reason: 'busy' }
 }
 
+/** Only these change after a file exists. Its size and type are fixed, so an update can never swap them. */
+const FILE_COLUMNS: [keyof FileFields, (v: never) => string | number | null][] = [
+  ['name', (v) => v], ['note_id', (v) => v], ['tags', (v: unknown) => JSON.stringify(v) as never],
+  ['starred', (v: boolean) => (v ? 1 : 0) as never], ['deleted_at', (v) => v],
+]
+
+/** File details merge field by field, like bookmarks. The owner check is in every statement. */
+export async function pushFile(db: D1Database, uid: string, incoming: FileWire, fields: Partial<FileFields>): Promise<PushResult<FileWire>> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existing = await db.prepare('SELECT * FROM files WHERE id = ?').bind(incoming.id).first<FileRow>()
+    if (existing && existing.owner_id !== uid) return { id: incoming.id, status: 'rejected', reason: 'forbidden' }
+    if (!existing) {
+      const [, insert] = await db.batch([
+        bump(db, uid),
+        db.prepare(
+          `INSERT INTO files (id, owner_id, seq, version, created_at, updated_at, deleted_at, name, content_type, size, note_id, tags, starred)
+           VALUES (?, ?, ${SEQ}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+        ).bind(incoming.id, uid, uid, incoming.version, incoming.created_at, incoming.updated_at, incoming.deleted_at, incoming.name, incoming.content_type,
+          incoming.size, incoming.note_id, JSON.stringify(incoming.tags), incoming.starred ? 1 : 0),
+      ])
+      if (insert.meta.changes > 0) {
+        const row = await db.prepare('SELECT * FROM files WHERE id = ? AND owner_id = ?').bind(incoming.id, uid).first<FileRow>()
+        return { id: incoming.id, status: 'ok', record: fileFromRow(row!) }
+      }
+      continue
+    }
+    const sets = ['seq = ' + SEQ, 'version = version + 1', 'updated_at = CASE WHEN ? > updated_at THEN ? ELSE updated_at END']
+    const params: (string | number | null)[] = [uid, incoming.updated_at, incoming.updated_at]
+    for (const [key, encode] of FILE_COLUMNS) {
+      if (key in fields) {
+        sets.push(`${key} = ?`)
+        params.push(encode(fields[key] as never))
+      }
+    }
+    const [, update] = await db.batch([
+      bump(db, uid),
+      db.prepare(`UPDATE files SET ${sets.join(', ')} WHERE id = ? AND owner_id = ? AND version = ?`).bind(...params, incoming.id, uid, existing.version),
+    ])
+    if (update.meta.changes === 0) continue
+    const row = await db.prepare('SELECT * FROM files WHERE id = ? AND owner_id = ?').bind(incoming.id, uid).first<FileRow>()
+    return { id: incoming.id, status: 'ok', record: fileFromRow(row!) }
+  }
+  return { id: incoming.id, status: 'rejected', reason: 'busy' }
+}
+
 export async function pull(db: D1Database, uid: string, since: number, limit: number) {
   // D1 allows at most 5 terms in one compound SELECT, so the ids come from two queries that are merged here.
-  type IdRow = { kind: 'note' | 'folder' | 'task' | 'bookmark' | 'vault_item' | 'vault_key'; id: string; seq: number }
+  type IdRow = { kind: 'note' | 'folder' | 'task' | 'file' | 'bookmark' | 'vault_item' | 'vault_key'; id: string; seq: number }
   const [first, second] = await Promise.all([
     db
       .prepare(
         `SELECT 'note' AS kind, id, seq FROM notes WHERE owner_id = ?1 AND seq > ?2
        UNION ALL SELECT 'folder' AS kind, id, seq FROM folders WHERE owner_id = ?1 AND seq > ?2
        UNION ALL SELECT 'task' AS kind, id, seq FROM tasks WHERE owner_id = ?1 AND seq > ?2
+       UNION ALL SELECT 'file' AS kind, id, seq FROM files WHERE owner_id = ?1 AND seq > ?2
        ORDER BY seq LIMIT ?3`,
       )
       .bind(uid, since, limit + 1)
@@ -259,11 +313,12 @@ export async function pull(db: D1Database, uid: string, since: number, limit: nu
   const noteIds = page.filter((r) => r.kind === 'note').map((r) => r.id)
   const folderIds = page.filter((r) => r.kind === 'folder').map((r) => r.id)
   const taskIds = page.filter((r) => r.kind === 'task').map((r) => r.id)
+  const fileIds = page.filter((r) => r.kind === 'file').map((r) => r.id)
   const bookmarkIds = page.filter((r) => r.kind === 'bookmark').map((r) => r.id)
   const vaultItemIds = page.filter((r) => r.kind === 'vault_item').map((r) => r.id)
   const vaultKeySeq = page.find((r) => r.kind === 'vault_key')?.seq
   // D1 allows at most 100 bound values per query, so large pages are read in chunks.
-  const load = async <T>(table: 'notes' | 'folders' | 'tasks' | 'bookmarks' | 'vault_items', list: string[]) => {
+  const load = async <T>(table: 'notes' | 'folders' | 'tasks' | 'bookmarks' | 'files' | 'vault_items', list: string[]) => {
     const out: T[] = []
     for (let i = 0; i < list.length; i += 80) {
       const part = list.slice(i, i + 80)
@@ -272,8 +327,8 @@ export async function pull(db: D1Database, uid: string, since: number, limit: nu
     }
     return out
   }
-  const [noteRows, folderRows, taskRows, bookmarkRows, vaultItemRows, keyRow] = await Promise.all([
-    load<NoteRow>('notes', noteIds), load<FolderRow>('folders', folderIds), load<TaskRow>('tasks', taskIds), load<BookmarkRow>('bookmarks', bookmarkIds), load<VaultItemRow>('vault_items', vaultItemIds),
+  const [noteRows, folderRows, taskRows, bookmarkRows, fileRows, vaultItemRows, keyRow] = await Promise.all([
+    load<NoteRow>('notes', noteIds), load<FolderRow>('folders', folderIds), load<TaskRow>('tasks', taskIds), load<BookmarkRow>('bookmarks', bookmarkIds), load<FileRow>('files', fileIds), load<VaultItemRow>('vault_items', vaultItemIds),
     vaultKeySeq === undefined ? Promise.resolve(null) : db.prepare('SELECT * FROM vault_keys WHERE owner_id = ?').bind(uid).first<VaultKeyRow>(),
   ])
   return {
@@ -281,6 +336,7 @@ export async function pull(db: D1Database, uid: string, since: number, limit: nu
     folders: folderRows.map(folderFromRow).sort((a, b) => a.seq - b.seq),
     tasks: taskRows.map(taskFromRow).sort((a, b) => a.seq - b.seq),
     bookmarks: bookmarkRows.map(bookmarkFromRow).sort((a, b) => a.seq - b.seq),
+    files: fileRows.map(fileFromRow).sort((a, b) => a.seq - b.seq),
     vault_items: vaultItemRows.map(vaultItemFromRow).sort((a, b) => a.seq - b.seq),
     vault_key: keyRow ? { record: JSON.parse(keyRow.record) as VaultKeyRecord, seq: keyRow.seq } : null,
     cursor: page.length ? page[page.length - 1].seq : since,

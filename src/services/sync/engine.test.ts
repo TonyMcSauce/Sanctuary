@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { IDBFactory } from 'fake-indexeddb'
 import { handleApi } from '../../../worker/handler'
 import { createVerifier } from '../../../worker/auth'
-import { createKeys, createTestDb, PROJECT } from '../../../worker/test-utils'
+import { createKeys, createTestDb, fakeBucket, PROJECT } from '../../../worker/test-utils'
 import { NotesStore } from '@/modules/notes/store'
 import { BookmarksStore } from '@/modules/library/bookmarks/store'
+import { FilesStore } from '@/modules/library/files/store'
 import { TasksStore } from '@/modules/tasks/store'
 import type { DocJSON } from '@/modules/notes/types'
 import { closeAllDatabases } from '@/services/local'
@@ -17,16 +18,21 @@ let cloud: D1Database
 let keys: Awaited<ReturnType<typeof createKeys>>
 let online = true
 let apiMode: 'api' | 'html' | 'pull500' = 'api'
-const opened: (NotesStore | TasksStore | BookmarksStore)[] = []
+let r2 = fakeBucket()
+/** Off means the cloud has no file storage yet, as before R2 is switched on. */
+let r2On = true
+const opened: (NotesStore | TasksStore | BookmarksStore | FilesStore)[] = []
 
 async function device(name: string, uid = 'user-a') {
   const store = new NotesStore(uid, name)
   const tasks = new TasksStore(uid, name)
   const bookmarks = new BookmarksStore(uid, name)
-  opened.push(store, tasks, bookmarks)
+  const files = new FilesStore(uid, name)
+  opened.push(store, tasks, bookmarks, files)
   await store.init()
   await tasks.init()
   await bookmarks.init()
+  await files.init()
   const verify = createVerifier(PROJECT, async () => keys.publicKey)
   const engine = new SyncEngine({
     uid,
@@ -36,15 +42,18 @@ async function device(name: string, uid = 'user-a') {
       await store.refresh()
       await tasks.refresh()
       await bookmarks.refresh()
+      await files.refresh()
     },
     isOnline: () => online,
     fetchFn: (async (path: string, init: RequestInit) => {
       if (apiMode === 'html') return new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })
       if (apiMode === 'pull500' && path.startsWith('/api/sync/pull')) return new Response('{"error":"server_error"}', { status: 500, headers: { 'content-type': 'application/json' } })
-      return handleApi(new Request(`https://x.test${path}`, init), cloud, verify)
+      return handleApi(new Request(`https://x.test${path}`, init), cloud, verify, r2On ? r2.bucket : undefined)
     }) as typeof fetch,
   })
-  return { store, tasks, bookmarks, engine, sync: () => engine.syncNow() }
+  files.download = (id) => engine.downloadFile(id)
+  files.onLocalWrite = null
+  return { store, tasks, bookmarks, files, engine, sync: () => engine.syncNow() }
 }
 
 beforeEach(async () => {
@@ -52,6 +61,8 @@ beforeEach(async () => {
   keys = await createKeys()
   online = true
   apiMode = 'api'
+  r2 = fakeBucket()
+  r2On = true
 })
 afterEach(async () => {
   opened.splice(0).forEach((s) => s.dispose())
@@ -335,5 +346,103 @@ describe('failure reason', () => {
     expect(snap.status).toBe('error')
     expect(snap.message).toContain('status 500')
     a.engine.stop()
+  })
+})
+
+const pdf = (text = 'hello') => Object.assign(new Blob([text], { type: 'application/pdf' }), { name: 'Lease.pdf' })
+const textOf = async (bytes: ArrayBuffer) => new TextDecoder().decode(bytes)
+
+describe('files across devices', () => {
+  it('details and bytes saved on one device reach the other', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const r = await phone.files.add(pdf('lease text'))
+    if (r.status !== 'added') throw new Error('expected added')
+    expect(phone.files.isWaiting(r.file.id)).toBe(true)
+    await phone.sync(); await laptop.sync()
+    expect(phone.files.isWaiting(r.file.id)).toBe(false)
+    expect(laptop.files.getFile(r.file.id)).toMatchObject({ name: 'Lease.pdf', content_type: 'application/pdf', size: 10 })
+    // The laptop has the details but not the bytes yet. Opening fetches them and keeps a copy.
+    const got = await laptop.files.getBytes(r.file.id)
+    expect(got && (await textOf(got.bytes))).toBe('lease text')
+    online = false
+    const again = await laptop.files.getBytes(r.file.id)
+    expect(again && (await textOf(again.bytes))).toBe('lease text')
+  })
+
+  it('a file added offline waits in the queue and uploads once a connection returns', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    online = false
+    const r = await phone.files.add(pdf('offline bytes'))
+    if (r.status !== 'added') throw new Error('expected added')
+    await phone.sync()
+    expect(phone.files.isWaiting(r.file.id)).toBe(true)
+    expect(await phone.engine.pendingCount()).toBe(2) // its details and its bytes
+    online = true
+    await phone.sync(); await laptop.sync()
+    expect(await phone.engine.pendingCount()).toBe(0)
+    expect(phone.files.isWaiting(r.file.id)).toBe(false)
+    const got = await laptop.files.getBytes(r.file.id)
+    expect(got && (await textOf(got.bytes))).toBe('offline bytes')
+  })
+
+  it('waits patiently, and says why, while the cloud has no file storage', async () => {
+    const phone = await device('phone')
+    r2On = false
+    const r = await phone.files.add(pdf())
+    if (r.status !== 'added') throw new Error('expected added')
+    await phone.sync()
+    expect(phone.engine.getSnapshot()).toMatchObject({ status: 'idle', message: expect.stringContaining('not switched on yet') })
+    expect(phone.files.isWaiting(r.file.id)).toBe(true)
+    expect((await phone.files.getBytes(r.file.id))?.bytes.byteLength).toBe(5) // still opens from this device
+    r2On = true
+    await phone.sync()
+    expect(phone.files.isWaiting(r.file.id)).toBe(false)
+    expect(phone.engine.getSnapshot().message).toBeNull()
+    expect([...r2.store.keys()]).toEqual([`u/user-a/${r.file.id}`])
+  })
+
+  it('renaming on one device while starring on another keeps both changes', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const r = await phone.files.add(pdf())
+    if (r.status !== 'added') throw new Error('expected added')
+    await phone.sync(); await laptop.sync()
+    await phone.files.setStarred(r.file.id, true)
+    await laptop.files.rename(r.file.id, 'Signed lease.pdf')
+    await phone.sync(); await laptop.sync(); await phone.sync()
+    for (const d of [phone, laptop]) expect(d.files.getFile(r.file.id)).toMatchObject({ starred: true, name: 'Signed lease.pdf' })
+  })
+
+  it('deleting reaches the other device', async () => {
+    const phone = await device('phone')
+    const laptop = await device('laptop')
+    const r = await phone.files.add(pdf())
+    if (r.status !== 'added') throw new Error('expected added')
+    await phone.sync(); await laptop.sync()
+    await phone.files.remove(r.file.id)
+    await phone.sync(); await laptop.sync()
+    expect(laptop.files.getFile(r.file.id)?.deleted_at).toBeTruthy()
+  })
+
+  it("one account never reaches another account's file bytes", async () => {
+    const a = await device('a-phone', 'user-a')
+    const b = await device('b-phone', 'user-b')
+    const r = await a.files.add(pdf('private'))
+    if (r.status !== 'added') throw new Error('expected added')
+    await a.sync(); await b.sync()
+    expect(b.files.getFile(r.file.id)).toBeUndefined()
+    await expect(b.engine.downloadFile(r.file.id)).rejects.toThrow()
+  })
+
+  it('does not stop other changes from syncing when a file upload is refused', async () => {
+    const phone = await device('phone')
+    const note = await phone.store.createNote({ title: 'Still syncs' })
+    await phone.files.add(pdf())
+    r2On = false
+    await phone.sync()
+    expect((await phone.engine.allNotes()).some((n) => n.id === note.id)).toBe(true)
+    expect(await phone.engine.pendingCount()).toBe(1) // only the waiting bytes remain
   })
 })
