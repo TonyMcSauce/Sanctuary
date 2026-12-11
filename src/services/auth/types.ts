@@ -17,6 +17,8 @@ export interface AuthService {
   signUp(email: string, password: string, displayName?: string): Promise<SanctuaryUser>
   signIn(email: string, password: string): Promise<SanctuaryUser>
   signInWithGoogle(): Promise<void>
+  /** After coming back from Google by redirect: rejects with a friendly error if sign in did not finish. Does nothing otherwise. */
+  finishRedirect(): Promise<void>
   signOut(): Promise<void>
   resetPassword(email: string): Promise<void>
   sendVerificationEmail(): Promise<void>

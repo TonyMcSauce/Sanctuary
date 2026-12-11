@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/app/AuthProvider'
 import { Button, Field } from '@/ui'
@@ -76,6 +76,10 @@ function Divider() {
 
 function GoogleButton({ onError }: { onError: (m: string) => void }) {
   const [busy, setBusy] = useState(false)
+  // Coming back from Google by redirect: if sign in did not finish, say why instead of showing a silent login page.
+  useEffect(() => {
+    authService.finishRedirect().catch((e) => onError(toAuthError(e).message))
+  }, [])
   return (
     <Button
       type="button"

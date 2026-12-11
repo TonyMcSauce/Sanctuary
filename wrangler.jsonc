@@ -1,6 +1,6 @@
 {
   // Serves the built app (dist) and a small sync API (worker/) from one Worker.
-  // Requests to /api/* always run the Worker. Everything else is a static file,
+  // Requests to /api/* and /__/auth/* (the Google sign in helper, see worker/authProxy.ts) always run the Worker. Everything else is a static file,
   // and unknown paths fall back to index.html so client side routing works.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sanctuary",
@@ -10,7 +10,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/__/auth/*"]
   },
   "d1_databases": [
     {

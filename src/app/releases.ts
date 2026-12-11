@@ -9,6 +9,13 @@ export interface Release {
 /** What changed, in plain words, newest release first. Add a line here with every version bump. */
 export const RELEASES: Release[] = [
   {
+    v: '0.9.1',
+    items: [
+      'Signing in with Google from the app on your home screen is fixed for iPhone and iPad.',
+      'If sign in does not finish, Sanctuary now tells you why instead of returning quietly to the login page.',
+    ],
+  },
+  {
     v: '0.9.0',
     items: [
       'Record a voice note from a note or from your Library. Listen back before you keep it.',
