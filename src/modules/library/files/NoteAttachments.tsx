@@ -2,12 +2,13 @@ import { useRef, useState } from 'react'
 import { useOnline } from '@/app/useOnline'
 import { useFiles } from '@/modules/notes/NotesProvider'
 import { Button, IconButton, Sheet, SheetActions, cn } from '@/ui'
-import { CloudOffIcon, FileIcon, LibraryIcon, PaperclipIcon, SearchIcon, UploadIcon, XIcon } from '@/ui/icons'
+import { CloudOffIcon, FileIcon, LibraryIcon, MicIcon, PaperclipIcon, SearchIcon, UploadIcon, XIcon } from '@/ui/icons'
 import { FileSheet } from './FileSheet'
 import type { FilesStore } from './store'
 import type { LibraryFile } from './types'
 import { attachable, attachedTo, formatSize, isLive, MAX_FILE_LABEL } from './model'
 import { useAddFiles } from './useAddFiles'
+import { VoiceRecorder } from './VoiceRecorder'
 
 /** The paperclip in a note's header, and the sheet behind it: add files to the note, attach from the Library, open or detach. */
 export function NoteAttachments({ noteId }: { noteId: string }) {
@@ -27,6 +28,7 @@ export function NoteAttachmentsView({ noteId, files, waiting, store, online }: N
   const add = useAddFiles(store, online, noteId)
   const [open, setOpen] = useState(false)
   const [picking, setPicking] = useState(false)
+  const [recording, setRecording] = useState(false)
   const [detailId, setDetailId] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
 
@@ -59,7 +61,7 @@ export function NoteAttachmentsView({ noteId, files, waiting, store, online }: N
       </IconButton>
 
       {/* Only one sheet is on screen at a time: opening a file's details or the picker steps this one aside, and it comes back after. */}
-      <Sheet open={open && !picking && !detail} onClose={close} title="Attachments">
+      <Sheet open={open && !picking && !detail && !recording} onClose={close} title="Attachments">
         <div className="flex flex-col gap-4">
           <input ref={picker} type="file" multiple hidden onChange={(e) => onPick(e.target.files)} aria-label="Choose files to attach" />
           <p className="text-[0.88rem] text-ink-2">Files attached here stay with this note, and they are kept in your Library too. Up to {MAX_FILE_LABEL} each.</p>
@@ -69,6 +71,9 @@ export function NoteAttachmentsView({ noteId, files, waiting, store, online }: N
             </Button>
             <Button variant="glass" icon={<LibraryIcon size={18} />} onClick={() => setPicking(true)}>
               From your Library
+            </Button>
+            <Button variant="glass" icon={<MicIcon size={18} />} onClick={() => setRecording(true)}>
+              Voice note
             </Button>
           </div>
 
@@ -137,6 +142,7 @@ export function NoteAttachmentsView({ noteId, files, waiting, store, online }: N
           </SheetActions>
         </div>
       </Sheet>
+      <VoiceRecorder open={recording} onClose={() => setRecording(false)} onSave={async (file) => void (await add.addMany([file]))} />
 
       <AttachPicker noteId={noteId} files={files} store={store} open={open && picking} onDone={() => setPicking(false)} />
 

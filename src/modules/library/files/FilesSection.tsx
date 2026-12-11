@@ -5,7 +5,7 @@ import { displayTitle } from '@/modules/notes/model'
 import { useFiles, useNotes, useSync } from '@/modules/notes/NotesProvider'
 import { FILES_NOT_READY_MESSAGE } from '@/services/sync/engine'
 import { Button, Card, CardHeader, EmptyState, cn } from '@/ui'
-import { FileIcon, SearchIcon, UploadIcon } from '@/ui/icons'
+import { FileIcon, MicIcon, SearchIcon, UploadIcon } from '@/ui/icons'
 import { tagCounts } from '../bookmarks/model'
 import { FileRow } from './FileRow'
 import { FileSheet } from './FileSheet'
@@ -13,6 +13,7 @@ import { filterFiles, isLive, KIND_LABELS, kindCounts, MAX_FILE_LABEL, noteInfo,
 import type { FilesStore } from './store'
 import type { LibraryFile } from './types'
 import { useAddFiles } from './useAddFiles'
+import { VoiceRecorder } from './VoiceRecorder'
 
 export interface FilesViewProps {
   files: LibraryFile[]
@@ -47,6 +48,7 @@ export function FilesView({ files, waiting, ready, error, store, online, cloudMe
   const [fresh, setFresh] = useState<string[]>([])
   const [dragging, setDragging] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
+  const [recording, setRecording] = useState(false)
 
   const live = files.filter(isLive)
   const kinds = kindCounts(files)
@@ -110,6 +112,9 @@ export function FilesView({ files, waiting, ready, error, store, online, cloudMe
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <Button icon={<UploadIcon size={18} />} loading={!!busy} onClick={() => picker.current?.click()}>
             Add files
+          </Button>
+          <Button variant="glass" icon={<MicIcon size={18} />} onClick={() => setRecording(true)}>
+            Voice note
           </Button>
           <p className="min-w-0 flex-1 text-[0.84rem] leading-snug text-ink-3">{dragging ? 'Drop to add them.' : `Up to ${MAX_FILE_LABEL} each. Saved on this device first, then uploaded to your account.`}</p>
         </div>
@@ -229,6 +234,7 @@ export function FilesView({ files, waiting, ready, error, store, online, cloudMe
       </div>
 
       <FileSheet file={editing} store={store} waiting={!!editing && waiting.includes(editing.id)} attachedTo={notes && editing ? noteInfo(notes, editing.note_id) : null} onDetach={() => editing && void store.attachTo(editing.id, null)} onClose={() => setEditingId(null)} onDelete={() => editing && void remove(editing.id)} />
+      <VoiceRecorder open={recording} onClose={() => setRecording(false)} onSave={async (file) => void (await save([file]))} />
     </Card>
   )
 }
