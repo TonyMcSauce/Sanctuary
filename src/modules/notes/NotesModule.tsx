@@ -4,6 +4,7 @@ import { Button, EmptyState, IconButton, Sheet, cn } from '@/ui'
 import { ChevronLeftIcon, NotesIcon, PinIcon, PlusIcon } from '@/ui/icons'
 import { NoteEditor, type SaveState } from './NoteEditor'
 import { FilterRail } from './FilterRail'
+import { NoteAttachments } from '@/modules/library/files/NoteAttachments'
 import { NoteMeta } from './NoteMeta'
 import { allTags, displayTitle, filterNotes, preview } from './model'
 import { useNotes } from './NotesProvider'
@@ -149,6 +150,7 @@ function EditorRoute() {
       <div className="flex items-center gap-1 border-b border-line px-3 py-2 md:px-5">
         <IconButton label="Back to notes" className="lg:hidden" onClick={() => navigate(back)}><ChevronLeftIcon /></IconButton>
         <div className="min-w-0 flex-1 px-1"><SaveLabel state={saveState} /></div>
+        {!trashed && <NoteAttachments noteId={note.id} />}
         <NoteMeta note={note} folders={folders} store={store} onGone={() => navigate(back)} />
       </div>
       {trashed && (

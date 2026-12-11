@@ -1,12 +1,15 @@
-import { getAllRecords, getMeta, getOutbox, getRecord, setMeta, syncTransaction, type OutboxEntry } from '@/services/local'
+import { getAllRecords, getMeta, getOutbox, getRecord, putRecord, setMeta, syncTransaction, type OutboxEntry } from '@/services/local'
 import type { VaultKeyRecord } from '@/services/crypto/types'
-import { MAX_PUSH_ITEMS, MAX_VAULT_PUSH_ITEMS, META_KEYS, TASK_FIELD_KEYS, BOOKMARK_FIELD_KEYS, type BookmarkFields, type BookmarkWire, type FolderWire, type NoteMeta, type NoteWire, type PullResponse, type PushResponse, type TaskFields, type TaskWire, type VaultItemWire, type VaultKeyRequest, type VaultKeyResponse, type WithSeq } from './protocol'
+import { MAX_PUSH_ITEMS, MAX_VAULT_PUSH_ITEMS, META_KEYS, TASK_FIELD_KEYS, BOOKMARK_FIELD_KEYS, FILE_FIELD_KEYS, type BookmarkFields, type BookmarkWire, type FileFields, type FileWire, type FolderWire, type NoteMeta, type NoteWire, type PullResponse, type PushResponse, type TaskFields, type TaskWire, type VaultItemWire, type VaultKeyRequest, type VaultKeyResponse, type WithSeq } from './protocol'
 
 /** Local record shapes the engine reads. Kept structural so this file does not depend on the Notes module. */
 type LocalNote = NoteWire & { owner_id: string; synced_rev: number; synced_meta?: NoteMeta; edit_id: string }
 type LocalFolder = FolderWire & { owner_id: string }
 type LocalTask = TaskWire & { owner_id: string; synced_fields?: TaskFields }
 type LocalBookmark = BookmarkWire & { owner_id: string; synced_fields?: BookmarkFields }
+type LocalFile = FileWire & { owner_id: string; synced_fields?: FileFields }
+/** The bytes of a file on this device. `uploaded` turns true once the cloud has them. */
+type LocalFileBlob = { id: string; owner_id: string; bytes: ArrayBuffer; type: string; uploaded: boolean }
 /** `version` here is the server version this device last saw (0 until the first upload). The content is ciphertext. */
 export type LocalVaultItem = Omit<VaultItemWire, 'version'> & { owner_id: string; synced_version: number }
 /** A ciphertext copy parked while the vault was locked. `id` is local only, `original_id` is what its AAD was built with. */
@@ -57,6 +60,8 @@ export function describeFailure(error: unknown): string {
 
 /** Keeps one upload well under the server's 6 MB request limit. */
 const MAX_PUSH_BYTES = 2_500_000
+/** Shown while files wait. Honest about why, and about what the person needs to do (nothing). */
+export const FILES_NOT_READY_MESSAGE = 'File storage is not switched on yet. Your files are safe on this device and will upload on their own.'
 const CURSOR = 'cursor'
 const LAST_SYNC = 'last_sync_at'
 
@@ -112,6 +117,20 @@ function bookmarkChanges(b: LocalBookmark): Partial<BookmarkFields> {
   return out
 }
 
+const toWireFile = (f: LocalFile): FileWire => ({
+  id: f.id, version: f.version, created_at: f.created_at, updated_at: f.updated_at, deleted_at: f.deleted_at, name: f.name, content_type: f.content_type, size: f.size, note_id: f.note_id, tags: f.tags, starred: f.starred,
+})
+const pickFileFields = (f: FileFields): FileFields => ({ name: f.name, content_type: f.content_type, size: f.size, note_id: f.note_id, tags: f.tags, starred: f.starred, deleted_at: f.deleted_at })
+/** Only the file fields that differ from what the cloud last confirmed. A file never uploaded sends everything. */
+function fileChanges(f: LocalFile): Partial<FileFields> {
+  const now = pickFileFields(f)
+  const base = f.synced_fields
+  if (!base) return now
+  const out: Partial<FileFields> = {}
+  for (const key of FILE_FIELD_KEYS) if (JSON.stringify(now[key]) !== JSON.stringify(base[key])) (out as Record<string, unknown>)[key] = now[key]
+  return out
+}
+
 const stripSeq = <T extends { seq: number }>({ seq: _seq, ...rest }: T) => rest as Omit<T, 'seq'>
 
 /**
@@ -128,6 +147,8 @@ export class SyncEngine {
   private failures = 0
   /** Records the server refused. Skipped until the next page load so they cannot loop forever. */
   private refused = new Set<string>()
+  /** True when the cloud said file storage is not switched on yet. Files then wait on this device. */
+  private filesNotReady = false
   private stopped = false
   private cleanup: (() => void)[] = []
 
@@ -218,8 +239,11 @@ export class SyncEngine {
     try {
       let changed = false
       let pushError: unknown = null
+      this.filesNotReady = false
       try {
         changed = await this.pushAll(db)
+        // The bytes go after the details, so the cloud always knows what a file is before it holds it.
+        changed = (await this.uploadFiles(db)) || changed
       } catch (error) {
         // A failed upload must not stop this device from receiving what the cloud has, such as the vault key.
         if (error instanceof AuthFailed || error instanceof Unavailable || error instanceof TypeError) throw error
@@ -230,7 +254,7 @@ export class SyncEngine {
       const stamp = (this.o.now ?? (() => new Date().toISOString()))()
       await setMeta(db, LAST_SYNC, stamp)
       this.failures = 0
-      this.set({ status: 'idle', lastSyncAt: stamp, cycles: this.snapshot.cycles + 1, message: this.refused.size ? 'Some changes could not be uploaded.' : null })
+      this.set({ status: 'idle', lastSyncAt: stamp, cycles: this.snapshot.cycles + 1, message: this.refused.size ? 'Some changes could not be uploaded.' : this.filesNotReady ? FILES_NOT_READY_MESSAGE : null })
       if (changed) await this.o.onChanged()
     } catch (error) {
       if (error instanceof Unavailable) {
@@ -276,12 +300,12 @@ export class SyncEngine {
   private async pushAll(db: IDBDatabase): Promise<boolean> {
     let changed = false
     for (let round = 0; round < 200; round++) {
-      const entries = (await getOutbox(db)).filter((e) => !this.refused.has(e.key)).sort((a, b) => a.n - b.n)
+      const entries = (await getOutbox(db)).filter((e) => e.store !== 'file_blobs' && !this.refused.has(e.key)).sort((a, b) => a.n - b.n)
       if (entries.length === 0) break
-      const batch = { notes: [] as { entry: OutboxEntry; record: LocalNote }[], folders: [] as { entry: OutboxEntry; record: LocalFolder }[], tasks: [] as { entry: OutboxEntry; record: LocalTask }[], bookmarks: [] as { entry: OutboxEntry; record: LocalBookmark }[], vault: [] as { entry: OutboxEntry; record: LocalVaultItem }[] }
+      const batch = { notes: [] as { entry: OutboxEntry; record: LocalNote }[], folders: [] as { entry: OutboxEntry; record: LocalFolder }[], tasks: [] as { entry: OutboxEntry; record: LocalTask }[], bookmarks: [] as { entry: OutboxEntry; record: LocalBookmark }[], files: [] as { entry: OutboxEntry; record: LocalFile }[], vault: [] as { entry: OutboxEntry; record: LocalVaultItem }[] }
       let bytes = 0
       for (const entry of entries) {
-        if (batch.notes.length >= MAX_PUSH_ITEMS || batch.folders.length >= MAX_PUSH_ITEMS || batch.tasks.length >= MAX_PUSH_ITEMS || batch.bookmarks.length >= MAX_PUSH_ITEMS || batch.vault.length >= MAX_VAULT_PUSH_ITEMS || bytes > MAX_PUSH_BYTES) break
+        if (batch.notes.length >= MAX_PUSH_ITEMS || batch.folders.length >= MAX_PUSH_ITEMS || batch.tasks.length >= MAX_PUSH_ITEMS || batch.bookmarks.length >= MAX_PUSH_ITEMS || batch.files.length >= MAX_PUSH_ITEMS || batch.vault.length >= MAX_VAULT_PUSH_ITEMS || bytes > MAX_PUSH_BYTES) break
         if (entry.store === 'notes') {
           const record = await getRecord<LocalNote>(db, 'notes', entry.id)
           if (record) {
@@ -305,13 +329,17 @@ export class SyncEngine {
           const record = await getRecord<LocalBookmark>(db, 'bookmarks', entry.id)
           if (record) batch.bookmarks.push({ entry, record })
           else await syncTransaction(db, 'bookmarks', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
+        } else if (entry.store === 'files') {
+          const record = await getRecord<LocalFile>(db, 'files', entry.id)
+          if (record) batch.files.push({ entry, record })
+          else await syncTransaction(db, 'files', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
         } else {
           const record = await getRecord<LocalFolder>(db, 'folders', entry.id)
           if (record) batch.folders.push({ entry, record })
           else await syncTransaction(db, 'folders', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
         }
       }
-      if (batch.notes.length === 0 && batch.folders.length === 0 && batch.tasks.length === 0 && batch.bookmarks.length === 0 && batch.vault.length === 0) continue
+      if (batch.notes.length === 0 && batch.folders.length === 0 && batch.tasks.length === 0 && batch.bookmarks.length === 0 && batch.files.length === 0 && batch.vault.length === 0) continue
 
       const response = await this.request<PushResponse>('/api/sync/push', {
         method: 'POST',
@@ -320,6 +348,7 @@ export class SyncEngine {
           folders: batch.folders.map((b) => ({ record: toWireFolder(b.record) })),
           tasks: batch.tasks.map((b) => ({ record: toWireTask(b.record), fields: taskChanges(b.record) })),
           ...(batch.bookmarks.length ? { bookmarks: batch.bookmarks.map((b) => ({ record: toWireBookmark(b.record), fields: bookmarkChanges(b.record) })) } : {}),
+          ...(batch.files.length ? { files: batch.files.map((b) => ({ record: toWireFile(b.record), fields: fileChanges(b.record) })) } : {}),
           ...(batch.vault.length ? { vault_items: batch.vault.map((b) => ({ record: toWireVaultItem(b.record), base_version: b.record.synced_version })) } : {}),
         }),
       })
@@ -372,6 +401,20 @@ export class SyncEngine {
           if (!current) return { clearOutbox: entry?.n === sent.entry.n }
           if (entry?.n === sent.entry.n) return { record: { ...current, ...server, owner_id: current.owner_id, synced_fields: pickBookmarkFields(server) }, clearOutbox: true }
           return { record: { ...current, synced_fields: pickBookmarkFields(sent.record) } }
+        })
+        changed = true
+      }
+      for (const sent of batch.files) {
+        const result = (response.files ?? []).find((r) => r.id === sent.record.id)
+        if (!result || result.status === 'rejected' || !result.record) {
+          this.refused.add(sent.entry.key)
+          continue
+        }
+        const server = stripSeq(result.record)
+        await syncTransaction<LocalFile>(db, 'files', sent.record.id, (current, entry) => {
+          if (!current) return { clearOutbox: entry?.n === sent.entry.n }
+          if (entry?.n === sent.entry.n) return { record: { ...current, ...server, owner_id: current.owner_id, synced_fields: pickFileFields(server) }, clearOutbox: true }
+          return { record: { ...current, synced_fields: pickFileFields(sent.record) } }
         })
         changed = true
       }
@@ -451,6 +494,7 @@ export class SyncEngine {
       for (const n of res.notes) changed = (await this.applyNote(db, n)) || changed
       for (const t of res.tasks ?? []) changed = (await this.applyTask(db, t)) || changed
       for (const b of res.bookmarks ?? []) changed = (await this.applyBookmark(db, b)) || changed
+      for (const f of res.files ?? []) changed = (await this.applyFile(db, f)) || changed
       for (const v of res.vault_items ?? []) changed = (await this.applyVaultItem(db, v)) || changed
       cursor = res.cursor
       await setMeta(db, CURSOR, cursor)
@@ -495,6 +539,91 @@ export class SyncEngine {
       return { record: { ...server, owner_id: this.o.uid, synced_fields: pickBookmarkFields(server) } }
     })
     return wrote
+  }
+
+  private async applyFile(db: IDBDatabase, remote: WithSeq<FileWire>): Promise<boolean> {
+    const server = stripSeq(remote)
+    let wrote = false
+    await syncTransaction<LocalFile>(db, 'files', remote.id, (current, entry) => {
+      if (entry) return {}
+      if (current && current.updated_at === server.updated_at && JSON.stringify(pickFileFields(current)) === JSON.stringify(pickFileFields(server))) return {}
+      wrote = true
+      return { record: { ...server, owner_id: this.o.uid, synced_fields: pickFileFields(server) } }
+    })
+    return wrote
+  }
+
+  // ----- file bytes -----
+
+  /**
+   * Uploads the bytes of files saved on this device, oldest first. A connection that drops, a busy server or a
+   * cloud without file storage never loses anything: the bytes stay here and the entry stays queued.
+   */
+  private async uploadFiles(db: IDBDatabase): Promise<boolean> {
+    const entries = (await getOutbox(db)).filter((e) => e.store === 'file_blobs' && !this.refused.has(e.key)).sort((a, b) => a.n - b.n)
+    let changed = false
+    for (const entry of entries) {
+      if (this.refused.has(`files:${entry.id}`)) continue // the cloud refused this file's details, so its bytes would have no home
+      const blob = await getRecord<LocalFileBlob>(db, 'file_blobs', entry.id)
+      if (!blob) {
+        await syncTransaction(db, 'file_blobs', entry.id, (_c, e) => ({ clearOutbox: e?.n === entry.n }))
+        continue
+      }
+      const outcome = await this.putBlob(entry.id, blob)
+      if (outcome === 'not_ready') {
+        this.filesNotReady = true
+        break
+      }
+      if (outcome === 'busy') break
+      if (outcome === 'refused') {
+        this.refused.add(entry.key)
+        continue
+      }
+      await syncTransaction<LocalFileBlob>(db, 'file_blobs', entry.id, (current, e) => {
+        if (!current) return { clearOutbox: e?.n === entry.n }
+        return { record: { ...current, uploaded: true }, clearOutbox: e?.n === entry.n }
+      })
+      changed = true
+    }
+    return changed
+  }
+
+  private async putBlob(id: string, blob: LocalFileBlob): Promise<'ok' | 'not_ready' | 'busy' | 'refused'> {
+    const doFetch = this.o.fetchFn ?? fetch
+    for (const force of [false, true]) {
+      const token = await this.o.getToken(force)
+      if (!token) throw new AuthFailed()
+      const res = await doFetch(`/api/files/${encodeURIComponent(id)}`, { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': blob.type }, body: blob.bytes })
+      if (res.status === 401 && !force) continue
+      if (res.status === 401) throw new AuthFailed()
+      if (res.ok) return 'ok'
+      const body = (await res.json().catch(() => null)) as { error?: unknown } | null
+      if (res.status === 503 && body?.error === 'files_not_ready') return 'not_ready'
+      if (res.status === 429) return 'busy'
+      if (res.status >= 400 && res.status < 500) return 'refused'
+      throw new HttpFailed(res.status)
+    }
+    throw new AuthFailed()
+  }
+
+  /** Fetches a file's bytes from the cloud and keeps a copy on this device, so it opens offline next time. */
+  async downloadFile(id: string): Promise<{ bytes: ArrayBuffer; type: string }> {
+    const db = this.o.getDb()
+    if (!db) throw new Error('Your files are not ready yet.')
+    const doFetch = this.o.fetchFn ?? fetch
+    for (const force of [false, true]) {
+      const token = await this.o.getToken(force)
+      if (!token) throw new AuthFailed()
+      const res = await doFetch(`/api/files/${encodeURIComponent(id)}`, { headers: { authorization: `Bearer ${token}` } })
+      if (res.status === 401 && !force) continue
+      if (res.status === 401) throw new AuthFailed()
+      if (!res.ok) throw new HttpFailed(res.status)
+      const bytes = await res.arrayBuffer()
+      const type = (res.headers.get('content-type') ?? 'application/octet-stream').split(';')[0].trim()
+      await putRecord(db, 'file_blobs', { id, owner_id: this.o.uid, bytes, type, uploaded: true } satisfies LocalFileBlob, { track: false })
+      return { bytes, type }
+    }
+    throw new AuthFailed()
   }
 
   private async applyVaultItem(db: IDBDatabase, remote: WithSeq<VaultItemWire>): Promise<boolean> {

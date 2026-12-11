@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { readdirSync, readFileSync } from 'node:fs'
 import { generateKeyPair, SignJWT } from 'jose'
-import type { BookmarkWire, NoteWire, TaskWire } from '../src/services/sync/protocol'
+import type { BookmarkWire, FileWire, NoteWire, TaskWire } from '../src/services/sync/protocol'
 
 type Param = string | number | null
 
@@ -72,3 +72,22 @@ export const bookmark = (over: Partial<BookmarkWire> & { id: string }): Bookmark
   version: 1, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', deleted_at: null,
   url: 'https://example.com/read', title: 'Example', note: '', tags: [], starred: false, ...over,
 })
+
+export const file = (over: Partial<FileWire> & { id: string }): FileWire => ({
+  version: 1, created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z', deleted_at: null,
+  name: 'holiday.png', content_type: 'image/png', size: 2048, note_id: null, tags: [], starred: false, ...over,
+})
+
+/** An in-memory Workers KV look-alike. */
+export function fakeBucket() {
+  const store = new Map<string, { bytes: ArrayBuffer; contentType?: string }>()
+  const kv = {
+    put: async (key: string, value: ArrayBuffer, opts?: { metadata?: { contentType?: string } }) => void store.set(key, { bytes: value, contentType: opts?.metadata?.contentType }),
+    getWithMetadata: async (key: string) => {
+      const hit = store.get(key)
+      return hit ? { value: hit.bytes.slice(0), metadata: { contentType: hit.contentType } } : { value: null, metadata: null }
+    },
+    delete: async (key: string) => void store.delete(key),
+  }
+  return { bucket: kv as unknown as KVNamespace, store }
+}

@@ -9,6 +9,29 @@ export interface Release {
 /** What changed, in plain words, newest release first. Add a line here with every version bump. */
 export const RELEASES: Release[] = [
   {
+    v: '0.9.0',
+    items: [
+      'Record a voice note from a note or from your Library. Listen back before you keep it.',
+      'Voice notes are saved on your device first, so they are never lost, and they upload when you are online.',
+    ],
+  },
+  {
+    v: '0.8.0',
+    items: [
+      'Attach files to a note with the paperclip at the top of it. Add something new, or choose from your Library.',
+      'Detach a file whenever you like, and tap Undo if it was a slip. The file itself stays safe in your Library.',
+      'Your Library shows which note each file belongs to.',
+    ],
+  },
+  {
+    v: '0.7.0',
+    items: [
+      'Your Library now holds files. Add PDFs, photos and documents, and they are kept on this device and uploaded to your account.',
+      'Search, filter, star and tag your files, and rename them whenever you like.',
+      'Files you add offline wait safely and upload on their own once you are back online.',
+    ],
+  },
+  {
     v: '0.6.0',
     items: [
       'Pull a sheet down by its handle or title to close it. The page behind it now stays still.',

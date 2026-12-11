@@ -1,7 +1,8 @@
 import { MAX_PUSH_ITEMS, MAX_VAULT_PUSH_ITEMS, type PushResponse } from '../src/services/sync/protocol'
 import type { VerifyToken } from './auth'
-import { changeVaultKey, pull, pushBookmark, pushFolder, pushNote, pushTask, pushVaultItem } from './db'
-import { isInt, isObject, parseBookmark, parseBookmarkFields, parseFolder, parseMeta, parseNote, parseTask, parseTaskFields, parseVaultItem, parseVaultKeyRequest } from './validate'
+import { fileIdFromRoute, handleFile } from './files'
+import { changeVaultKey, pull, pushBookmark, pushFile, pushFolder, pushNote, pushTask, pushVaultItem } from './db'
+import { isInt, isObject, parseBookmark, parseBookmarkFields, parseFile, parseFileFields, parseFolder, parseMeta, parseNote, parseTask, parseTaskFields, parseVaultItem, parseVaultKeyRequest } from './validate'
 
 export interface Env {
   DB: D1Database
@@ -9,6 +10,8 @@ export interface Env {
   FIREBASE_PROJECT_ID: string
   /** Optional so local development and tests need no limiter. */
   API_LIMITER?: RateLimit
+  /** File storage. Optional until the KV namespace exists: file routes then answer 503 "files_not_ready". */
+  FILES?: KVNamespace
 }
 
 const MAX_BODY = 6_000_000
@@ -21,12 +24,13 @@ const json = (data: unknown, status = 200) =>
 const fail = (status: number, error: string) => json({ error }, status)
 
 /** All API routing. `verify` is injected so tests can use their own signing keys. */
-export async function handleApi(request: Request, db: D1Database, verify: VerifyToken): Promise<Response> {
+export async function handleApi(request: Request, db: D1Database, verify: VerifyToken, files?: KVNamespace): Promise<Response> {
   const url = new URL(request.url)
   const route = url.pathname.replace(/\/+$/, '')
 
   if (route === '/api/health') return request.method === 'GET' ? json({ ok: true }) : fail(405, 'method_not_allowed')
-  if (route !== '/api/sync/push' && route !== '/api/sync/pull' && route !== '/api/vault/key') return fail(404, 'not_found')
+  const fileId = fileIdFromRoute(route)
+  if (!fileId && route !== '/api/sync/push' && route !== '/api/sync/pull' && route !== '/api/vault/key') return fail(404, 'not_found')
 
   const header = request.headers.get('authorization') ?? ''
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
@@ -37,6 +41,8 @@ export async function handleApi(request: Request, db: D1Database, verify: Verify
   } catch {
     return fail(401, 'invalid_token')
   }
+
+  if (fileId) return handleFile(request, uid, fileId, files)
 
   if (route === '/api/sync/pull') {
     if (request.method !== 'GET') return fail(405, 'method_not_allowed')
@@ -66,13 +72,16 @@ export async function handleApi(request: Request, db: D1Database, verify: Verify
   if (body.tasks !== undefined && !Array.isArray(body.tasks)) return fail(400, 'bad_request')
   const bookmarkItems = Array.isArray(body.bookmarks) ? body.bookmarks : []
   if (body.bookmarks !== undefined && !Array.isArray(body.bookmarks)) return fail(400, 'bad_request')
+  const fileItems = Array.isArray(body.files) ? body.files : []
+  if (body.files !== undefined && !Array.isArray(body.files)) return fail(400, 'bad_request')
+  if (fileItems.length > MAX_PUSH_ITEMS) return fail(413, 'too_many_items')
   if (body.notes.length > MAX_PUSH_ITEMS || body.folders.length > MAX_PUSH_ITEMS || taskItems.length > MAX_PUSH_ITEMS || bookmarkItems.length > MAX_PUSH_ITEMS) return fail(413, 'too_many_items')
 
   const vaultItems = Array.isArray(body.vault_items) ? body.vault_items : []
   if (body.vault_items !== undefined && !Array.isArray(body.vault_items)) return fail(400, 'bad_request')
   if (vaultItems.length > MAX_VAULT_PUSH_ITEMS) return fail(413, 'too_many_items')
 
-  const result: PushResponse = { notes: [], folders: [], tasks: [], bookmarks: [], vault_items: [] }
+  const result: PushResponse = { notes: [], folders: [], tasks: [], bookmarks: [], files: [], vault_items: [] }
   // Folders first, so a note's folder exists by the time the note arrives.
   for (const item of body.folders) {
     const record = parseFolder(isObject(item) ? item.record : null)
@@ -99,6 +108,15 @@ export async function handleApi(request: Request, db: D1Database, verify: Verify
       continue
     }
     result.bookmarks.push(await pushBookmark(db, uid, record, fields))
+  }
+  for (const item of fileItems) {
+    const record = parseFile(isObject(item) ? item.record : null)
+    const fields = isObject(item) ? parseFileFields(item.fields) : null
+    if (!record || !fields) {
+      result.files!.push({ id: isObject(item) && isObject(item.record) ? String(item.record.id ?? '') : '', status: 'rejected', reason: 'invalid' })
+      continue
+    }
+    result.files!.push(await pushFile(db, uid, record, fields))
   }
   for (const item of vaultItems) {
     const record = parseVaultItem(isObject(item) ? item.record : null)

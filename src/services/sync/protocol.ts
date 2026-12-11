@@ -99,6 +99,32 @@ export interface BookmarkWire extends BookmarkFields {
   updated_at: string
 }
 
+/** Details about one file in the Library. The bytes travel separately (see worker/files.ts). */
+export interface FileFields {
+  name: string
+  /** What the browser said it was when added. Fixed once the file exists. */
+  content_type: string
+  /** Size in bytes. Fixed once the file exists. */
+  size: number
+  /** The note this file is attached to, if any. */
+  note_id: string | null
+  tags: string[]
+  starred: boolean
+  deleted_at: string | null
+}
+export const FILE_FIELD_KEYS = ['name', 'content_type', 'size', 'note_id', 'tags', 'starred', 'deleted_at'] as const satisfies readonly (keyof FileFields)[]
+export const MAX_FILE_NAME = 255
+export const MAX_FILE_TAGS = 20
+/** The biggest single file. Also enforced by the Worker, and checked on the device before anything is stored. */
+export const MAX_FILE_BYTES = 25 * 1024 * 1024
+
+export interface FileWire extends FileFields {
+  id: string
+  version: number
+  created_at: string
+  updated_at: string
+}
+
 export interface TaskWire extends TaskFields {
   id: string
   version: number
@@ -132,6 +158,8 @@ export interface PushRequest {
   tasks?: { record: TaskWire; fields: Partial<TaskFields> }[]
   /** Same idea as tasks: only the fields this device changed. */
   bookmarks?: { record: BookmarkWire; fields: Partial<BookmarkFields> }[]
+  /** Same idea again: only the fields this device changed. */
+  files?: { record: FileWire; fields: Partial<FileFields> }[]
   /** `base_version` is the server version this device last saw, or 0 for a new item. */
   vault_items?: { record: VaultItemWire; base_version: number }[]
 }
@@ -150,6 +178,7 @@ export interface PushResponse {
   folders: PushResult<FolderWire>[]
   tasks: PushResult<TaskWire>[]
   bookmarks: PushResult<BookmarkWire>[]
+  files?: PushResult<FileWire>[]
   vault_items: PushResult<VaultItemWire>[]
 }
 
@@ -158,6 +187,7 @@ export interface PullResponse {
   folders: WithSeq<FolderWire>[]
   tasks: WithSeq<TaskWire>[]
   bookmarks: WithSeq<BookmarkWire>[]
+  files?: WithSeq<FileWire>[]
   vault_items: WithSeq<VaultItemWire>[]
   /** The wrapped vault key, when it changed since `since`. */
   vault_key: WithSeq<{ record: VaultKeyRecord }> | null

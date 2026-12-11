@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { exportBackup } from '@/modules/notes/backup'
 import { useAuth } from '@/app/AuthProvider'
-import { useBookmarks, useNotes, useSync, useTasks, useVault } from '@/modules/notes/NotesProvider'
+import { useBookmarks, useFiles, useNotes, useSync, useTasks, useVault } from '@/modules/notes/NotesProvider'
 import { syncLabel } from '@/services/sync/label'
 import { closeAllDatabases, databaseName, deleteDatabase, requestPersistentStorage, storageStatus, type StorageStatus } from '@/services/local'
 import { Button, Card, CardHeader, Pill } from '@/ui'
@@ -13,6 +13,7 @@ export function DataCard() {
   const { store, notes, journal } = useNotes()
   const { store: tasksStore, tasks } = useTasks()
   const { store: bookmarksStore, bookmarks } = useBookmarks()
+  const { store: filesStore, files, waiting } = useFiles()
   const { store: vaultStore, parked } = useVault()
   const sync = useSync()
   const { user } = useAuth()
@@ -31,7 +32,7 @@ export function DataCard() {
     setStatus(await storageStatus())
   }
   const backup = async () => {
-    const outcome = await exportBackup(store, tasksStore, vaultStore, bookmarksStore)
+    const outcome = await exportBackup(store, tasksStore, vaultStore, bookmarksStore, filesStore)
     setMessage(outcome === 'cancelled' ? '' : outcome === 'shared' ? 'Backup shared.' : 'Backup downloaded to this device.')
   }
 
@@ -69,6 +70,7 @@ export function DataCard() {
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Journal entries</dt><dd className="font-medium">{journal.filter((n) => !n.deleted_at).length}</dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Tasks</dt><dd className="font-medium">{tasks.filter((t) => !t.deleted_at).length}</dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Bookmarks</dt><dd className="font-medium">{bookmarks.filter((b) => !b.deleted_at).length}</dd></div>
+        <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Files</dt><dd className="font-medium">{files.filter((f) => !f.deleted_at).length}{waiting.length > 0 ? `, ${waiting.length} waiting to upload` : ''}</dd></div>
         <div className="flex items-center justify-between py-3"><dt className="text-ink-2">Space used</dt><dd className="font-medium">{mb(status?.usedBytes ?? null)}</dd></div>
         <div className="flex items-center justify-between py-3">
           <dt className="text-ink-2">Protected from clean up</dt>
@@ -85,6 +87,7 @@ export function DataCard() {
         <Button onClick={backup}>Export a backup</Button>
         {status?.supported && !status.persisted && <Button variant="glass" onClick={protect}>Protect on this device</Button>}
       </div>
+      <p className="mt-2 text-[0.82rem] text-ink-3">A backup lists your files by name. The files themselves stay safe in your account.</p>
       <div className="mt-6 border-t border-[var(--line)] pt-5">
         <p className="text-[0.88rem] font-medium">Remove data from this device</p>
         <p className="mt-1 text-[0.84rem] text-ink-2">

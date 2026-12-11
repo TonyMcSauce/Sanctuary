@@ -9,7 +9,7 @@
  * waiting to upload.
  */
 export { DB_VERSION, closeAllDatabases, databaseName, openUserDatabase } from './db'
-export { deleteRecordIf, getAllRecords, getRecord, modifyRecord, putRecord } from './repo'
+export { deleteRecordIf, getAllRecords, getRecord, modifyRecord, putRecord, putRecords } from './repo'
 export type { OutboxEntry } from './repo'
 export { clearMeta, deleteDatabase, getMeta, getOutbox, setMeta, syncTransaction } from './sync'
 export type { StoreName } from './db'

@@ -254,7 +254,8 @@
 
   /* Pinned to the bottom of a long sheet, with the sheet's own colour behind so the form never shows through. */
   .sheet-actions {
-    background: linear-gradient(to top, var(--plate-strong) 72%, transparent);
+    /* Fades in above the buttons, then fully solid beneath them, so text scrolling underneath never shows through. */
+    background: linear-gradient(to bottom, transparent, var(--plate-strong) 1.25rem);
     z-index: 1;
   }
 

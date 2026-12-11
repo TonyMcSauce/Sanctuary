@@ -103,5 +103,5 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 
 /** The main buttons of a long sheet. They stay in view at the bottom while the form above scrolls. */
 export function SheetActions({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('sheet-actions sticky bottom-0 -mb-1 flex items-center justify-between gap-3 pb-1 pt-3', className)}>{children}</div>
+  return <div className={cn('sheet-actions sticky bottom-0 -mb-1 flex items-center justify-between gap-3 pb-1 pt-6', className)}>{children}</div>
 }

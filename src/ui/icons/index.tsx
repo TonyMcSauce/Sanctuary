@@ -212,3 +212,56 @@ export const SearchIcon = (p: IconProps) => (
     <path d="m16 16 4 4" />
   </svg>
 )
+
+export const FileIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M7 3.5h7.5L19 8v11.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z" />
+    <path d="M14 3.8V8.5h4.8" />
+  </svg>
+)
+export const ImageIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+    <circle cx="9" cy="10" r="1.6" />
+    <path d="m4 17 4.5-4.5L13 17l3-3 4.5 4.5" />
+  </svg>
+)
+export const AudioIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M9 17.5V6.5l9-2v11" />
+    <circle cx="6.5" cy="17.5" r="2.5" />
+    <circle cx="15.5" cy="15.5" r="2.5" />
+  </svg>
+)
+export const VideoIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="3.5" y="6" width="12.5" height="12" rx="2.5" />
+    <path d="m16 10.5 4.5-2.5v8L16 13.5" />
+  </svg>
+)
+export const DownloadIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />
+  </svg>
+)
+export const UploadIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M12 15.5v-11M7.5 9 12 4.5 16.5 9M5 19.5h14" />
+  </svg>
+)
+export const PaperclipIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="m19.5 11.5-7.2 7.2a4.5 4.5 0 0 1-6.4-6.4l7.5-7.5a3 3 0 0 1 4.3 4.2l-7.5 7.5a1.5 1.5 0 0 1-2.1-2.1l6.8-6.8" />
+  </svg>
+)
+export const MicIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="9" y="3.5" width="6" height="11" rx="3" />
+    <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" />
+  </svg>
+)
+export const StopIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" />
+  </svg>
+)

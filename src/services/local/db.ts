@@ -1,6 +1,6 @@
-export const DB_VERSION = 5
+export const DB_VERSION = 6
 
-export type StoreName = 'notes' | 'folders' | 'tasks' | 'bookmarks' | 'vault_items' | 'vault_conflicts'
+export type StoreName = 'notes' | 'folders' | 'tasks' | 'bookmarks' | 'files' | 'file_blobs' | 'vault_items' | 'vault_conflicts'
 
 /** `instance` only exists so tests can run two "devices" for one account. */
 export const databaseName = (uid: string, instance = '') => `sanctuary-${uid}${instance ? `~${instance}` : ''}`
@@ -66,6 +66,13 @@ MIGRATIONS[4] = (db) => {
 MIGRATIONS[5] = (db) => {
   // Library bookmarks. A new store only, nothing existing is touched.
   db.createObjectStore('bookmarks', { keyPath: 'id' })
+}
+
+MIGRATIONS[6] = (db) => {
+  // Library files. `files` holds the details and syncs like a bookmark. `file_blobs` holds the bytes on this device:
+  // the copy waiting to upload, or a copy kept after a download. New stores only, nothing existing is touched.
+  db.createObjectStore('files', { keyPath: 'id' })
+  db.createObjectStore('file_blobs', { keyPath: 'id' })
 }
 
 export function runMigrations(db: IDBDatabase, tx: IDBTransaction, oldVersion: number, newVersion: number) {

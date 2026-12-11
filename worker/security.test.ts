@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { SignJWT, UnsecuredJWT } from 'jose'
 import { createVerifier } from './auth'
 import { handleApi } from './handler'
-import { bookmark, createKeys, createTestDb, note, PROJECT, task } from './test-utils'
+import { bookmark, createKeys, file, createTestDb, note, PROJECT, task } from './test-utils'
 import type { PullResponse, PushResponse } from '../src/services/sync/protocol'
 
 /**
@@ -77,7 +77,7 @@ describe('cross tenant access', () => {
     expect(attack.tasks[0]).toMatchObject({ status: 'rejected', reason: 'forbidden' })
 
     expect({ n: await row('notes', 'n1'), f: await row('folders', 'f1'), t: await row('tasks', 't1') }).toEqual(before)
-    expect(await pull(b)).toMatchObject({ notes: [], folders: [], tasks: [], bookmarks: [], vault_items: [], vault_key: null })
+    expect(await pull(b)).toMatchObject({ notes: [], folders: [], tasks: [], bookmarks: [], files: [], vault_items: [], vault_key: null })
   })
 
   it('B pointing a note at A\'s folder id never exposes A\'s folder', async () => {
@@ -204,3 +204,34 @@ describe('bookmarks', () => {
   })
 })
 
+
+describe('files', () => {
+  it("B cannot overwrite, delete or read A's file details, and the row stays byte for byte unchanged", async () => {
+    const a = await keys.sign({ sub: 'user-a' })
+    const b = await keys.sign({ sub: 'user-b' })
+    await push(a, { files: [{ record: file({ id: 'file-0001', name: 'passport-scan.png' }), fields: {} }] })
+    const before = await row('files', 'file-0001')
+    const attack = await push(b, {
+      files: [{ record: file({ id: 'file-0001', name: 'HACKED' }), fields: { name: 'HACKED', deleted_at: '2030-01-01T00:00:00.000Z' } }],
+    })
+    expect(attack.files?.[0]).toMatchObject({ status: 'rejected', reason: 'forbidden' })
+    expect(await row('files', 'file-0001')).toEqual(before)
+    expect((await pull(b)).files).toEqual([])
+    expect((await pull(a)).files?.[0]).toMatchObject({ name: 'passport-scan.png' })
+  })
+
+  it('cannot claim a file for another user by smuggling an owner', async () => {
+    const b = await keys.sign({ sub: 'user-b' })
+    const res = await push(b, { files: [{ record: { ...file({ id: 'file-0002' }), owner_id: 'user-a' }, fields: {} }] })
+    expect(res.files?.[0]).toMatchObject({ status: 'rejected', reason: 'invalid' })
+    expect(await row('files', 'file-0002')).toBeNull()
+  })
+
+  it('keeps a file name that looks like SQL as plain text', async () => {
+    const a = await keys.sign({ sub: 'user-a' })
+    const name = "x'); DROP TABLE files;--.png"
+    await push(a, { files: [{ record: file({ id: 'file-0003', name }), fields: {} }] })
+    expect((await row('files', 'file-0003'))?.name).toBe(name)
+    expect((await pull(a)).files).toHaveLength(1)
+  })
+})

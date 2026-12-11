@@ -1,4 +1,4 @@
-import { BOOKMARK_FIELD_KEYS, MAX_BOOKMARK_NOTE, MAX_BOOKMARK_TAGS, MAX_BOOKMARK_TITLE, MAX_VAULT_CT, MAX_CONTENT_BYTES, META_KEYS, TASK_FIELD_KEYS, type BookmarkFields, type BookmarkWire, type FolderWire, type NoteMeta, type NoteWire, type SubtaskWire, type TaskFields, type TaskWire, type VaultItemWire, type VaultKeyRequest } from '../src/services/sync/protocol'
+import { FILE_FIELD_KEYS, MAX_FILE_BYTES, MAX_FILE_NAME, MAX_FILE_TAGS, type FileFields, type FileWire, BOOKMARK_FIELD_KEYS, MAX_BOOKMARK_NOTE, MAX_BOOKMARK_TAGS, MAX_BOOKMARK_TITLE, MAX_VAULT_CT, MAX_CONTENT_BYTES, META_KEYS, TASK_FIELD_KEYS, type BookmarkFields, type BookmarkWire, type FolderWire, type NoteMeta, type NoteWire, type SubtaskWire, type TaskFields, type TaskWire, type VaultItemWire, type VaultKeyRequest } from '../src/services/sync/protocol'
 import { isSafeBookmarkUrl } from '../src/services/sync/bookmarkUrl'
 import { MIN_KDF_ITERATIONS_WIRE } from '../src/services/crypto/limits'
 import type { VaultKeyRecord } from '../src/services/crypto/types'
@@ -134,6 +134,37 @@ export function parseBookmark(value: unknown): BookmarkWire | null {
   if (!fields) return null
   for (const key of BOOKMARK_FIELD_KEYS) if (!(key in fields)) return null
   return { id: v.id, version: v.version, created_at: v.created_at, updated_at: v.updated_at, ...(fields as BookmarkFields) }
+}
+
+const CONTENT_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,60}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,60}$/i
+
+/** Validates only the fields that are present. Used for both a full file record and a partial update. */
+export function parseFileFields(value: unknown): Partial<FileFields> | null {
+  if (!isObject(value)) return null
+  for (const key of Object.keys(value)) if (!(FILE_FIELD_KEYS as readonly string[]).includes(key)) return null
+  const out: Partial<FileFields> = {}
+  // A name is shown to people and used when saving, so it must be non empty and carry no path separators or control characters.
+  if ('name' in value) { if (!isStr(value.name, MAX_FILE_NAME) || !value.name.trim() || /[\\/\u0000-\u001f]/.test(value.name)) return null; out.name = value.name }
+  if ('content_type' in value) { if (!isStr(value.content_type, 127) || !CONTENT_TYPE.test(value.content_type)) return null; out.content_type = value.content_type.toLowerCase() }
+  if ('size' in value) { if (!isInt(value.size, 1) || value.size > MAX_FILE_BYTES) return null; out.size = value.size }
+  if ('note_id' in value) { if (!isNullableId(value.note_id)) return null; out.note_id = value.note_id as string | null }
+  if ('tags' in value) { if (!Array.isArray(value.tags) || value.tags.length > MAX_FILE_TAGS || !value.tags.every((t) => isStr(t, 64))) return null; out.tags = value.tags as string[] }
+  if ('starred' in value) { if (typeof value.starred !== 'boolean') return null; out.starred = value.starred }
+  if ('deleted_at' in value) { if (!isNullableStr(value.deleted_at, 40)) return null; out.deleted_at = value.deleted_at as string | null }
+  return out
+}
+
+export function parseFile(value: unknown): FileWire | null {
+  if (!isObject(value)) return null
+  const v = value
+  // At least 8 characters, because the same id names the file's bytes in storage (see worker/files.ts).
+  if (typeof v.id !== 'string' || !ID.test(v.id) || v.id.length < 8) return null
+  if (!isInt(v.version, 1) || !isStr(v.created_at, 40) || !isStr(v.updated_at, 40)) return null
+  const { id: _i, version: _v, created_at: _c, updated_at: _u, ...rest } = v
+  const fields = parseFileFields(rest)
+  if (!fields) return null
+  for (const key of FILE_FIELD_KEYS) if (!(key in fields)) return null
+  return { id: v.id, version: v.version, created_at: v.created_at, updated_at: v.updated_at, ...(fields as FileFields) }
 }
 
 export { isInt, isObject }
