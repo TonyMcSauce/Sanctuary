@@ -34,7 +34,7 @@ function TaskForm({ task, store, onClose }: { task: Task; store: TasksStore; onC
   )
 
   return (
-    <div className="flex max-h-[70dvh] flex-col gap-4 overflow-y-auto pr-1">
+    <div className="flex flex-col gap-4">
       <input
         aria-label="Task title"
         value={title}

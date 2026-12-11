@@ -140,6 +140,18 @@
     background: var(--bg);
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
+    /* Quick taps count at once and never zoom the page. Pinch zoom stays available. */
+    touch-action: manipulation;
+  }
+
+  /* While a sheet is open the page behind it stays put: no scrolling and no rubber banding. */
+  html[data-sheet-open] {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  html[data-sheet-open] body {
+    overflow: hidden;
+    overscroll-behavior: none;
   }
 
   body {
@@ -193,6 +205,15 @@
     border-radius: 12px;
   }
 
+  button,
+  a,
+  summary,
+  select,
+  label,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+
   button {
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
@@ -229,6 +250,12 @@
   }
   .glass-strong {
     background: linear-gradient(135deg, var(--plate-strong), var(--plate));
+  }
+
+  /* Pinned to the bottom of a long sheet, with the sheet's own colour behind so the form never shows through. */
+  .sheet-actions {
+    background: linear-gradient(to top, var(--plate-strong) 72%, transparent);
+    z-index: 1;
   }
 
   /* Rim light: a one pixel gradient edge that glows at the top left and bottom right. */

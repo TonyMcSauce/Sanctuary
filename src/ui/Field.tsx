@@ -41,7 +41,7 @@ export function Field({ label, hint, error, leading, type = 'text', className, i
             type="button"
             onClick={() => setReveal((v) => !v)}
             aria-label={reveal ? 'Hide password' : 'Show password'}
-            className="grid size-8 place-items-center rounded-full text-ink-3 hover:text-ink"
+            className="grid size-8 pointer-coarse:size-11 place-items-center rounded-full text-ink-3 hover:text-ink"
           >
             {reveal ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
           </button>

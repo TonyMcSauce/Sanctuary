@@ -1,0 +1,76 @@
+/** The version this build was made from (set from package.json by the build). */
+export const APP_VERSION: string = __APP_VERSION__
+
+export interface Release {
+  v: string
+  items: string[]
+}
+
+/** What changed, in plain words, newest release first. Add a line here with every version bump. */
+export const RELEASES: Release[] = [
+  {
+    v: '0.6.0',
+    items: [
+      'Pull a sheet down by its handle or title to close it. The page behind it now stays still.',
+      'Long titles wrap onto a second line instead of being cut off.',
+      'Updates wait for you. When one is ready, tap Update now whenever it suits you.',
+      'Buttons are easier to hit on a phone, and taps land the first time.',
+    ],
+  },
+  {
+    v: '0.5.0',
+    items: ['Bookmarks are in the Library, so you can keep links with a note on why you saved them.', 'Sync is steadier, and it tells you plainly when something needs attention.'],
+  },
+  {
+    v: '0.4.0',
+    items: ['Your private vault is here. Its notes are encrypted on your device before they go anywhere.'],
+  },
+]
+
+/** The most items a person is shown at once. */
+export const WHATS_NEW_LIMIT = 4
+
+/** Reads "1.2.3" into numbers, or null if it is not a plain dotted version. */
+export function parseVersion(v: string | null | undefined): number[] | null {
+  if (!v || !/^\d+(\.\d+){0,3}$/.test(v.trim())) return null
+  return v.trim().split('.').map(Number)
+}
+
+/** Compares numerically, so 0.10.0 is newer than 0.9.0. Returns null if either is unreadable. */
+export function compareVersions(a: string, b: string): number | null {
+  const pa = parseVersion(a)
+  const pb = parseVersion(b)
+  if (!pa || !pb) return null
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d !== 0) return d < 0 ? -1 : 1
+  }
+  return 0
+}
+
+/** Cuts a list of releases down to at most `limit` items in total, keeping the newest first. */
+function capItems(releases: Release[], limit: number): Release[] {
+  const out: Release[] = []
+  let room = limit
+  for (const r of releases) {
+    if (room <= 0) break
+    const items = r.items.slice(0, room)
+    room -= items.length
+    out.push({ v: r.v, items })
+  }
+  return out
+}
+
+/**
+ * The releases a person has not seen yet, newest first and kept short.
+ * If the remembered version is missing, unreadable or newer than this app, only the latest release is shown.
+ */
+export function releasesToShow(seen: string | null | undefined, current: string = APP_VERSION, releases: Release[] = RELEASES, limit: number = WHATS_NEW_LIMIT): Release[] {
+  const known = releases.filter((r) => compareVersions(r.v, current) !== 1)
+  if (known.length === 0) return []
+  const order = seen ? compareVersions(seen, current) : null
+  if (order === 0) return []
+  if (order === null || order === 1) return capItems(known.slice(0, 1), limit)
+  const unseen = known.filter((r) => compareVersions(r.v, seen as string) === 1)
+  return capItems(unseen.length ? unseen : known.slice(0, 1), limit)
+}

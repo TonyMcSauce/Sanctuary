@@ -23,7 +23,8 @@ This repository contains Milestones 1 to 5: foundation, notes, the offline engin
 | Notes: rich editor, folders, tags, favourites, pins, search, Trash, automatic saving, backup export | Done (Milestone 2) |
 | Tasks (due dates and times, priority, tags, subtasks, quick add), Journal (daily entries, mood, prompts), Calendar, in app reminders | Done (Milestone 4) |
 | Private vault: end to end encrypted notes, passphrase and recovery key, automatic locking, optional device unlock, encrypted offline copy | Done (Milestone 5) |
-| Library | Placeholder marked "Coming in Milestone 6" |
+| Library | Bookmarks done. Files, attachments and voice notes are marked "Coming in Milestone 6" |
+| App feel: sheets pull down to close and lock the page behind them, long titles wrap, larger touch targets, quiet updates with a short "What's new" | Done |
 | Offline first writes, upload queue, sync between devices, conflict handling that keeps both versions | Done (Milestone 3) |
 
 Nothing marked as a placeholder pretends to work. See the [roadmap](#roadmap).
@@ -174,6 +175,12 @@ Sanctuary is designed so that security does not depend on obscurity, but browser
 5. **Private vault** (this release): independent passphrase, end to end encryption, recovery key, automatic locking, optional device unlock
 6. **Library and expansion:** files, attachments, previews, voice notes
 7. **Release:** security, offline, sync, cross device, accessibility and backup restoration testing
+
+## Updates
+
+A new version installs quietly in the background and waits. Sanctuary shows an "update ready" card, and switches only when you tap **Update now**, so nothing changes under your hands mid edit. After an update a short "What's new" sheet shows only what changed since the version you last opened.
+
+When you ship a change, bump `version` in `package.json` and add a plain, friendly line to the top release in `src/app/releases.ts`.
 
 ## Contributing and workflow
 

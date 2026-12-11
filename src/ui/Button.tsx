@@ -13,7 +13,7 @@ const variants: Record<Variant, string> = {
   danger: 'hairline text-danger hover:bg-[color-mix(in_oklab,var(--danger)_10%,transparent)]',
 }
 const sizes: Record<Size, string> = {
-  sm: 'h-9 px-4 text-sm rounded-full gap-2',
+  sm: 'h-9 px-4 text-sm rounded-full gap-2 pointer-coarse:h-11',
   md: 'h-11 px-5.5 text-[0.95rem] rounded-full gap-2.5',
   lg: 'h-[3.1rem] px-7 text-base rounded-full gap-3',
 }
@@ -61,7 +61,7 @@ export function IconButton({
       transition={{ type: 'spring', stiffness: 500, damping: 30 }}
       aria-label={label}
       title={label}
-      className={cn('grid size-10 place-items-center rounded-full text-ink-2 transition-colors hover:bg-accent-soft hover:text-ink', className)}
+      className={cn('grid size-10 pointer-coarse:size-11 place-items-center rounded-full text-ink-2 transition-colors hover:bg-accent-soft hover:text-ink', className)}
       {...rest}
     >
       {children}
