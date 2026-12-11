@@ -18,9 +18,9 @@ let cloud: D1Database
 let keys: Awaited<ReturnType<typeof createKeys>>
 let online = true
 let apiMode: 'api' | 'html' | 'pull500' = 'api'
-let r2 = fakeBucket()
-/** Off means the cloud has no file storage yet, as before R2 is switched on. */
-let r2On = true
+let kv = fakeBucket()
+/** Off means the cloud has no file storage yet, as before file storage is switched on. */
+let kvOn = true
 const opened: (NotesStore | TasksStore | BookmarksStore | FilesStore)[] = []
 
 async function device(name: string, uid = 'user-a') {
@@ -48,7 +48,7 @@ async function device(name: string, uid = 'user-a') {
     fetchFn: (async (path: string, init: RequestInit) => {
       if (apiMode === 'html') return new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })
       if (apiMode === 'pull500' && path.startsWith('/api/sync/pull')) return new Response('{"error":"server_error"}', { status: 500, headers: { 'content-type': 'application/json' } })
-      return handleApi(new Request(`https://x.test${path}`, init), cloud, verify, r2On ? r2.bucket : undefined)
+      return handleApi(new Request(`https://x.test${path}`, init), cloud, verify, kvOn ? kv.bucket : undefined)
     }) as typeof fetch,
   })
   files.download = (id) => engine.downloadFile(id)
@@ -61,8 +61,8 @@ beforeEach(async () => {
   keys = await createKeys()
   online = true
   apiMode = 'api'
-  r2 = fakeBucket()
-  r2On = true
+  kv = fakeBucket()
+  kvOn = true
 })
 afterEach(async () => {
   opened.splice(0).forEach((s) => s.dispose())
@@ -389,18 +389,18 @@ describe('files across devices', () => {
 
   it('waits patiently, and says why, while the cloud has no file storage', async () => {
     const phone = await device('phone')
-    r2On = false
+    kvOn = false
     const r = await phone.files.add(pdf())
     if (r.status !== 'added') throw new Error('expected added')
     await phone.sync()
     expect(phone.engine.getSnapshot()).toMatchObject({ status: 'idle', message: expect.stringContaining('not switched on yet') })
     expect(phone.files.isWaiting(r.file.id)).toBe(true)
     expect((await phone.files.getBytes(r.file.id))?.bytes.byteLength).toBe(5) // still opens from this device
-    r2On = true
+    kvOn = true
     await phone.sync()
     expect(phone.files.isWaiting(r.file.id)).toBe(false)
     expect(phone.engine.getSnapshot().message).toBeNull()
-    expect([...r2.store.keys()]).toEqual([`u/user-a/${r.file.id}`])
+    expect([...kv.store.keys()]).toEqual([`u/user-a/${r.file.id}`])
   })
 
   it('renaming on one device while starring on another keeps both changes', async () => {
@@ -440,7 +440,7 @@ describe('files across devices', () => {
     const phone = await device('phone')
     const note = await phone.store.createNote({ title: 'Still syncs' })
     await phone.files.add(pdf())
-    r2On = false
+    kvOn = false
     await phone.sync()
     expect((await phone.engine.allNotes()).some((n) => n.id === note.id)).toBe(true)
     expect(await phone.engine.pendingCount()).toBe(1) // only the waiting bytes remain

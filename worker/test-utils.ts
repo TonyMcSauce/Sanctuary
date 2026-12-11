@@ -78,22 +78,16 @@ export const file = (over: Partial<FileWire> & { id: string }): FileWire => ({
   name: 'holiday.png', content_type: 'image/png', size: 2048, note_id: null, tags: [], starred: false, ...over,
 })
 
-/** An in-memory R2 look-alike. */
+/** An in-memory Workers KV look-alike. */
 export function fakeBucket() {
   const store = new Map<string, { bytes: ArrayBuffer; contentType?: string }>()
-  const bucket = {
-    put: async (key: string, value: ArrayBuffer, opts?: { httpMetadata?: { contentType?: string } }) => void store.set(key, { bytes: value, contentType: opts?.httpMetadata?.contentType }),
-    get: async (key: string, opts?: { range?: Headers }) => {
+  const kv = {
+    put: async (key: string, value: ArrayBuffer, opts?: { metadata?: { contentType?: string } }) => void store.set(key, { bytes: value, contentType: opts?.metadata?.contentType }),
+    getWithMetadata: async (key: string) => {
       const hit = store.get(key)
-      if (!hit) return null
-      const range = opts?.range?.get('range')
-      const m = range ? /bytes=(\d+)-(\d*)/.exec(range) : null
-      const offset = m ? Number(m[1]) : 0
-      const end = m && m[2] ? Number(m[2]) : hit.bytes.byteLength - 1
-      const slice = m ? hit.bytes.slice(offset, end + 1) : hit.bytes
-      return { body: new Blob([slice]).stream(), size: hit.bytes.byteLength, httpMetadata: { contentType: hit.contentType }, range: m ? { offset, length: slice.byteLength } : undefined }
+      return hit ? { value: hit.bytes.slice(0), metadata: { contentType: hit.contentType } } : { value: null, metadata: null }
     },
     delete: async (key: string) => void store.delete(key),
   }
-  return { bucket: bucket as unknown as R2Bucket, store }
+  return { bucket: kv as unknown as KVNamespace, store }
 }

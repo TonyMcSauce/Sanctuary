@@ -16,7 +16,7 @@ beforeEach(async () => {
   files = fakeBucket()
 })
 
-const call = (path: string, token: string | null, init: { method?: string; body?: BodyInit; headers?: Record<string, string> } = {}, bucket: R2Bucket | null = files.bucket) =>
+const call = (path: string, token: string | null, init: { method?: string; body?: BodyInit; headers?: Record<string, string> } = {}, bucket: KVNamespace | null = files.bucket) =>
   handleApi(new Request(`https://x.test${path}`, { method: init.method ?? 'GET', headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...init.headers }, body: init.body }), db, verify, bucket ?? undefined)
 
 const bytes = (n: number) => new Uint8Array(n).fill(7)
@@ -93,6 +93,20 @@ describe('files', () => {
     expect(part.status).toBe(206)
     expect(part.headers.get('content-range')).toBe('bytes 10-19/100')
     expect([...new Uint8Array(await part.arrayBuffer())]).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19])
+  })
+
+  it('handles open ended and trailing ranges, and refuses ones it cannot serve', async () => {
+    const a = await keys.sign({ sub: 'user-a' })
+    await put('voice-0002', a, Uint8Array.from({ length: 100 }, (_, i) => i), 'audio/mp4')
+    const tail = await call('/api/files/voice-0002', a, { headers: { range: 'bytes=95-' } })
+    expect(tail.status).toBe(206)
+    expect(tail.headers.get('content-range')).toBe('bytes 95-99/100')
+    const last = await call('/api/files/voice-0002', a, { headers: { range: 'bytes=-3' } })
+    expect(last.headers.get('content-range')).toBe('bytes 97-99/100')
+    const past = await call('/api/files/voice-0002', a, { headers: { range: 'bytes=500-600' } })
+    expect(past.status).toBe(416)
+    expect(past.headers.get('content-range')).toBe('bytes */100')
+    expect((await call('/api/files/voice-0002', a, { headers: { range: 'bytes=nonsense' } })).status).toBe(416)
   })
 
   it('deletes a file and then says it is gone', async () => {

@@ -1,6 +1,6 @@
 /**
- * File storage (Milestone 6). Bytes live in R2, one object per file, under a key that starts with the
- * verified account id, so one account can never name another account's object. Metadata (name, kind,
+ * File storage (Milestone 6). Bytes live in Workers KV (free plan, no card needed), one value per file, under a key that starts with the
+ * verified account id, so one account can never name another account's file. Metadata (name, kind,
  * links to notes) is a separate, later step and travels through normal sync.
  */
 
@@ -22,6 +22,24 @@ const INLINE_TYPES = new Set([
   'video/mp4', 'video/webm', 'video/quicktime',
 ])
 const FALLBACK_TYPE = 'application/octet-stream'
+
+/** Reads "bytes=a-b", "bytes=a-" or "bytes=-n" against a file of `size` bytes. null means the range cannot be served. */
+export function parseRange(header: string, size: number): { start: number; end: number } | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  if (!m || (m[1] === '' && m[2] === '') || size === 0) return null
+  let start: number
+  let end: number
+  if (m[1] === '') {
+    const last = Number(m[2])
+    if (last === 0) return null
+    start = Math.max(0, size - last)
+    end = size - 1
+  } else {
+    start = Number(m[1])
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1)
+  }
+  return start <= end && start < size ? { start, end } : null
+}
 
 const keyFor = (uid: string, id: string) => `u/${encodeURIComponent(uid)}/${id}`
 
@@ -63,8 +81,8 @@ async function readCapped(request: Request, limit: number): Promise<ArrayBuffer 
 }
 
 /** Serves PUT (upload), GET (download or preview) and DELETE for /api/files/:id. */
-export async function handleFile(request: Request, uid: string, id: string, bucket: R2Bucket | undefined): Promise<Response> {
-  if (!bucket) return fail(503, 'files_not_ready')
+export async function handleFile(request: Request, uid: string, id: string, store: KVNamespace | undefined): Promise<Response> {
+  if (!store) return fail(503, 'files_not_ready')
   const key = keyFor(uid, id)
 
   if (request.method === 'PUT') {
@@ -77,15 +95,15 @@ export async function handleFile(request: Request, uid: string, id: string, buck
     if (bytes.byteLength === 0) return fail(400, 'empty_file')
     const asked = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
     const contentType = INLINE_TYPES.has(asked) ? asked : FALLBACK_TYPE
-    await bucket.put(key, bytes, { httpMetadata: { contentType } })
+    await store.put(key, bytes, { metadata: { contentType } })
     return json({ id, size: bytes.byteLength, content_type: contentType }, 201)
   }
 
   if (request.method === 'GET') {
-    const range = request.headers.get('range')
-    const object = await bucket.get(key, range ? { range: request.headers } : undefined)
-    if (!object) return fail(404, 'not_found')
-    const stored = object.httpMetadata?.contentType ?? FALLBACK_TYPE
+    const hit = await store.getWithMetadata<{ contentType?: string }>(key, 'arrayBuffer')
+    if (!hit.value) return fail(404, 'not_found')
+    const bytes = hit.value
+    const stored = hit.metadata?.contentType ?? FALLBACK_TYPE
     const type = INLINE_TYPES.has(stored) ? stored : FALLBACK_TYPE
     const headers = new Headers({
       'content-type': type,
@@ -96,19 +114,24 @@ export async function handleFile(request: Request, uid: string, id: string, buck
       'cache-control': 'private, no-store',
       'accept-ranges': 'bytes',
     })
-    const body = (object as R2ObjectBody).body
-    if (range && object.range && 'offset' in object.range && object.range.offset !== undefined && object.range.length !== undefined) {
-      const { offset, length } = object.range
-      headers.set('content-range', `bytes ${offset}-${offset + length - 1}/${object.size}`)
-      headers.set('content-length', String(length))
-      return new Response(body, { status: 206, headers })
+    const asked = request.headers.get('range')
+    if (asked) {
+      const range = parseRange(asked, bytes.byteLength)
+      if (!range) {
+        headers.set('content-range', `bytes */${bytes.byteLength}`)
+        return new Response(null, { status: 416, headers })
+      }
+      const part = bytes.slice(range.start, range.end + 1)
+      headers.set('content-range', `bytes ${range.start}-${range.end}/${bytes.byteLength}`)
+      headers.set('content-length', String(part.byteLength))
+      return new Response(part, { status: 206, headers })
     }
-    headers.set('content-length', String(object.size))
-    return new Response(body, { status: 200, headers })
+    headers.set('content-length', String(bytes.byteLength))
+    return new Response(bytes, { status: 200, headers })
   }
 
   if (request.method === 'DELETE') {
-    await bucket.delete(key)
+    await store.delete(key)
     return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } })
   }
 

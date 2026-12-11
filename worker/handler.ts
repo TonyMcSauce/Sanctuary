@@ -10,8 +10,8 @@ export interface Env {
   FIREBASE_PROJECT_ID: string
   /** Optional so local development and tests need no limiter. */
   API_LIMITER?: RateLimit
-  /** File storage. Optional until the R2 bucket exists: file routes then answer 503 "files_not_ready". */
-  FILES?: R2Bucket
+  /** File storage. Optional until the KV namespace exists: file routes then answer 503 "files_not_ready". */
+  FILES?: KVNamespace
 }
 
 const MAX_BODY = 6_000_000
@@ -24,7 +24,7 @@ const json = (data: unknown, status = 200) =>
 const fail = (status: number, error: string) => json({ error }, status)
 
 /** All API routing. `verify` is injected so tests can use their own signing keys. */
-export async function handleApi(request: Request, db: D1Database, verify: VerifyToken, files?: R2Bucket): Promise<Response> {
+export async function handleApi(request: Request, db: D1Database, verify: VerifyToken, files?: KVNamespace): Promise<Response> {
   const url = new URL(request.url)
   const route = url.pathname.replace(/\/+$/, '')
 
