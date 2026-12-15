@@ -18,4 +18,10 @@ describe('Content-Security-Policy', () => {
     expect(policy).toContain('microphone=(self)')
     expect(policy).not.toMatch(/microphone=\*/)
   })
+
+  it('lets a voice note play back, which needs blob audio', () => {
+    const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8')
+    const csp = /Content-Security-Policy:\s*(.+)/.exec(headers)?.[1] ?? ''
+    expect(csp).toMatch(/media-src[^;]*\bblob:/)
+  })
 })

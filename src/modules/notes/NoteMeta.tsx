@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Button, IconButton, Sheet, cn } from '@/ui'
-import { InfoIcon, PinIcon } from '@/ui/icons'
-import { folderPath, liveFolders } from './model'
+import { InfoIcon, PinIcon, TrashIcon } from '@/ui/icons'
+import { displayTitle, folderPath, liveFolders } from './model'
+import { showTrashToast } from './TrashToast'
 import type { NotesStore } from './store'
 import type { Folder, Note } from './types'
 
@@ -10,6 +11,13 @@ export function NoteMeta({ note, folders, store, onGone }: { note: Note; folders
   const [open, setOpen] = useState(false)
   const [tag, setTag] = useState('')
   const trashed = !!note.deleted_at
+  /** Moves the note to Trash right away. Nothing is lost: Undo brings it back, and so does the Trash view. */
+  const trash = () => {
+    setOpen(false)
+    onGone()
+    void store.trashNote(note.id)
+    showTrashToast(displayTitle(note), () => void store.restoreNote(note.id))
+  }
   const path = folderPath(folders, note.folder_id).map((f) => f.name).join(' / ')
 
   return (
@@ -19,7 +27,7 @@ export function NoteMeta({ note, folders, store, onGone }: { note: Note; folders
           <IconButton label={note.favourite ? 'Remove from favourites' : 'Add to favourites'} onClick={() => void store.setFavourite(note.id, !note.favourite)}>
             <span className={cn('text-lg leading-none', note.favourite ? 'text-accent' : 'text-ink-3')} aria-hidden>{note.favourite ? '★' : '☆'}</span>
           </IconButton>
-          <IconButton label={note.pinned ? 'Unpin note' : 'Pin note'} onClick={() => void store.setPinned(note.id, !note.pinned)}>
+          <IconButton label={note.pinned ? 'Unpin note' : 'Pin note'} className="max-md:hidden" onClick={() => void store.setPinned(note.id, !note.pinned)}>
             <PinIcon size={19} className={note.pinned ? 'text-accent' : 'text-ink-3'} />
           </IconButton>
         </>
@@ -28,10 +36,18 @@ export function NoteMeta({ note, folders, store, onGone }: { note: Note; folders
         <InfoIcon size={20} className="text-ink-3" />
       </IconButton>
       <Button size="sm" variant="ghost" className="max-md:hidden" onClick={() => setOpen(true)}>Details</Button>
+      {!trashed && (
+        <IconButton label="Move to Trash" className="hover:text-danger" onClick={trash}>
+          <TrashIcon size={19} className="text-ink-3" />
+        </IconButton>
+      )}
       <Sheet open={open} onClose={() => setOpen(false)} title="Note details">
         <div className="flex flex-col gap-5">
           {!trashed && (
             <>
+              <Button variant="glass" className="md:hidden" icon={<PinIcon size={18} />} onClick={() => void store.setPinned(note.id, !note.pinned)}>
+                {note.pinned ? 'Unpin from the top' : 'Pin to the top'}
+              </Button>
               <label className="flex flex-col gap-1.5 text-[0.85rem] font-medium">
                 Folder
                 <select
@@ -68,7 +84,7 @@ export function NoteMeta({ note, folders, store, onGone }: { note: Note; folders
                 <Button variant="danger" onClick={() => { if (window.confirm('Delete this note permanently? This cannot be undone.')) { setOpen(false); onGone(); void store.deleteForever(note.id) } }}>Delete forever</Button>
               </>
             ) : (
-              <Button variant="danger" onClick={() => { setOpen(false); onGone(); void store.trashNote(note.id) }}>Move to Trash</Button>
+              <Button variant="danger" onClick={trash}>Move to Trash</Button>
             )}
           </div>
         </div>
