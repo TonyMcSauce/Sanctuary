@@ -16,8 +16,32 @@ export function dismissUpdate() {
   listeners.forEach((l) => l())
 }
 
+/**
+ * Switches to the waiting version and reloads. The reload does not depend on one library event, which can be missed
+ * and leave the button spinning: it follows the worker taking over, and a short timer covers anything else.
+ */
 export async function applyUpdateNow() {
-  await apply?.(true)
+  let reloaded = false
+  const reload = () => {
+    if (reloaded) return
+    reloaded = true
+    window.location.reload()
+  }
+  try {
+    const sw = navigator.serviceWorker
+    if (!sw) return reload()
+    sw.addEventListener('controllerchange', reload)
+    let reg = await sw.getRegistration()
+    if (reg && !reg.waiting) {
+      await reg.update().catch(() => undefined)
+      reg = (await sw.getRegistration()) ?? reg
+    }
+    if (reg?.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' })
+    else void apply?.(false)
+  } catch {
+    /* the timer below still reloads */
+  }
+  window.setTimeout(reload, 2500)
 }
 
 export function useUpdateWaiting(): boolean {
