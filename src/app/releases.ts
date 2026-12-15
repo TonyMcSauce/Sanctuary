@@ -9,6 +9,10 @@ export interface Release {
 /** What changed, in plain words, newest release first. Add a line here with every version bump. */
 export const RELEASES: Release[] = [
   {
+    v: '0.10.2',
+    items: ['Voice notes can use your microphone again. Sanctuary now asks your browser for permission, so you can allow it when it appears.'],
+  },
+  {
     v: '0.10.1',
     items: [
       'Fields no longer zoom the page when you tap them on an iPhone, and they are easier to hit.',
