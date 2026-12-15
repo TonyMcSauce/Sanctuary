@@ -22,18 +22,21 @@ interface ButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> {
   variant?: Variant
   size?: Size
   loading?: boolean
+  /** Said out loud (and as a tooltip) while the button is disabled, so it never just looks broken. */
+  why?: string
   block?: boolean
   icon?: ReactNode
   children?: ReactNode
 }
 
-export function Button({ variant = 'primary', size = 'md', loading, block, icon, className, children, disabled, ...rest }: ButtonProps) {
+export function Button({ variant = 'primary', size = 'md', loading, why, block, icon, className, children, disabled, ...rest }: ButtonProps) {
   return (
     <motion.button
       whileTap={disabled || loading ? undefined : { scale: 0.955 }}
       whileHover={disabled || loading ? undefined : { y: -1 }}
       transition={{ type: 'spring', stiffness: 520, damping: 28 }}
       disabled={disabled || loading}
+      title={disabled && why ? why : rest.title}
       className={cn(
         'inline-flex select-none items-center justify-center font-medium transition-[background,filter,color] duration-200 disabled:cursor-not-allowed disabled:opacity-55',
         variants[variant],
@@ -45,6 +48,7 @@ export function Button({ variant = 'primary', size = 'md', loading, block, icon,
     >
       {loading ? <Spinner size={18} /> : icon}
       {children}
+      {disabled && why && <span className="sr-only"> ({why})</span>}
     </motion.button>
   )
 }

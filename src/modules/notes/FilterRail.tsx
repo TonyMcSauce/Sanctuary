@@ -16,9 +16,9 @@ function Row({ label, active, count, onClick, depth = 0 }: { label: string; acti
       onClick={onClick}
       aria-current={active ? 'true' : undefined}
       style={{ paddingLeft: `${0.75 + depth * 0.9}rem` }}
-      className={cn('flex h-10 w-full items-center gap-2 rounded-xl pr-3 text-left text-[0.9rem] transition-colors', active ? 'row-active font-medium text-ink' : 'text-ink-2 hover:bg-[var(--line)] hover:text-ink')}
+      className={cn('flex min-h-10 w-full items-center gap-2 rounded-xl py-1 pr-3 text-left text-[0.9rem] transition-colors', active ? 'row-active font-medium text-ink' : 'text-ink-2 hover:bg-[var(--line)] hover:text-ink')}
     >
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere] leading-tight">{label}</span>
       {count !== undefined && <span className="text-[0.75rem] text-ink-3">{count}</span>}
     </button>
   )

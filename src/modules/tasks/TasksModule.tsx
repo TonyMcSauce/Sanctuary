@@ -95,7 +95,7 @@ export default function TasksModule() {
       <form onSubmit={add} className="mb-2 flex gap-2">
         <input ref={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a task" aria-label="Add a task"
           className="field-input h-12 min-w-0 flex-1 rounded-full px-5 text-[1rem] outline-none" />
-        <Button type="submit" size="lg" disabled={!title.trim()}>Add</Button>
+        <Button type="submit" size="lg" disabled={!title.trim()} why="Type what you need to do first">Add</Button>
       </form>
       <div className="mb-5 flex flex-wrap items-center gap-1.5 text-[0.8rem] text-ink-3">
         <span>Due:</span>
@@ -142,7 +142,18 @@ export default function TasksModule() {
               className="field-input mb-3 h-10 w-full rounded-full px-4 text-[0.92rem] outline-none" />
           )}
           {visible.length === 0 ? (
-            <EmptyState icon={<TasksIcon />} title={query ? 'No matching tasks' : EMPTY[tab].title} body={query ? 'Try fewer or different words.' : EMPTY[tab].body} />
+            <EmptyState
+              icon={<TasksIcon />}
+              title={query ? 'No matching tasks' : EMPTY[tab].title}
+              body={query ? 'Try fewer or different words.' : EMPTY[tab].body}
+              action={
+                query ? (
+                  <Button size="sm" variant="glass" onClick={() => setQuery('')}>Clear search</Button>
+                ) : tab === 'done' || tab === 'upcoming' ? undefined : (
+                  <Button size="sm" onClick={() => input.current?.focus()}>Add a task</Button>
+                )
+              }
+            />
           ) : (
             <Card className="p-2 md:p-3">
               <ul className="flex flex-col">

@@ -145,7 +145,7 @@ function BottomNav({ typing }: { typing: boolean }) {
   if (useMatch('/notes/:noteId')) return null
   if (typing) return null
   return (
-    <nav aria-label="Primary" className="lg fixed inset-x-3 bottom-[calc(0.75rem+var(--safe-bottom))] z-30 mx-auto max-w-md rounded-full p-1.5 md:hidden">
+    <nav aria-label="Primary" className="lg tab-bar fixed inset-x-3 bottom-[calc(0.75rem+var(--safe-bottom))] z-30 mx-auto max-w-md rounded-full p-1.5 md:hidden">
       <LayoutGroup id="bottom">
         <ul className="grid grid-cols-5 gap-0.5">
           {BOTTOM_NAV.map((item) => (

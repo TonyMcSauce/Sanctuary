@@ -208,6 +208,7 @@ export function SignupPage() {
         <Field label="Password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" required />
         <StrengthMeter password={password} />
         <Field label="Confirm password" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={mismatch} required />
+        <p className="text-center text-[0.8rem] leading-snug text-ink-3">Your notes are saved on this device first. Your vault is encrypted before it leaves it.</p>
         <Button type="submit" size="lg" block loading={busy}>
           Create account
         </Button>

@@ -67,6 +67,9 @@ function ListPane({ onOpenFilters, className }: { onOpenFilters: () => void; cla
   const visible = useMemo(() => filterNotes(filter.view === 'trash' ? allNotes : notes, folders, filter), [notes, allNotes, folders, filter])
   const title = filter.view === 'trash' ? 'Trash' : filter.view === 'favourites' ? 'Favourites' : filter.folderId ? folders.find((f) => f.id === filter.folderId)?.name ?? 'Folder' : filter.tag ? `#${filter.tag}` : 'All notes'
 
+  const filtering = !!filter.query || !!filter.folderId || !!filter.tag || filter.view !== 'all'
+  const clearAll = () => navigate('/notes', { replace: true })
+
   const create = async () => {
     const note = await store.createNote({ folder_id: filter.folderId, tags: filter.tag ? [filter.tag] : [], favourite: filter.view === 'favourites' })
     navigate(`/notes/${note.id}${search}`)
@@ -83,7 +86,15 @@ function ListPane({ onOpenFilters, className }: { onOpenFilters: () => void; cla
       <div className="flex items-center justify-between gap-2 pb-3">
         <div className="min-w-0">
           <h1 className="display text-[1.7rem] leading-tight [overflow-wrap:anywhere]">{title}</h1>
-          <p className="text-[0.8rem] text-ink-3">{visible.length} {visible.length === 1 ? 'note' : 'notes'}</p>
+          <p className="text-[0.8rem] text-ink-3">
+            {visible.length} {visible.length === 1 ? 'note' : 'notes'}
+            {filtering && (
+              <>
+                {' · '}
+                <button onClick={clearAll} className="font-medium text-accent hover:underline pointer-coarse:py-2">Clear all</button>
+              </>
+            )}
+          </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Button size="sm" variant="glass" className="xl:hidden" onClick={onOpenFilters}>Folders</Button>
@@ -115,6 +126,13 @@ function ListPane({ onOpenFilters, className }: { onOpenFilters: () => void; cla
             title={filter.query ? 'No matching notes' : filter.view === 'trash' ? 'Trash is empty' : filter.view === 'favourites' ? 'No favourites yet' : 'Nothing here yet'}
             body={filter.query ? 'Try fewer or different words.' : filter.view === 'trash' ? 'Deleted notes wait here until you remove them for good.' : 'Start with a first note. It is saved on this device as you type.'}
             compact
+            action={
+              filtering ? (
+                <Button size="sm" variant="glass" onClick={clearAll}>Clear all</Button>
+              ) : (
+                <Button size="sm" icon={<PlusIcon size={16} />} onClick={create}>Write a note</Button>
+              )
+            }
           />
         ) : (
           <ul className="flex flex-col gap-0.5 pb-24">{visible.map((n) => <NoteRow key={n.id} note={n} active={n.id === activeId} search={search} />)}</ul>

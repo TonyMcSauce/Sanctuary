@@ -89,7 +89,7 @@ export function BookmarksSection() {
             spellCheck={false}
             className="field-input h-12 min-w-0 flex-1 rounded-full px-5 text-[1rem] outline-none"
           />
-          <Button type="submit" size="lg" disabled={!url.trim()}>
+          <Button type="submit" size="lg" disabled={!url.trim()} why="Paste a link first">
             Save
           </Button>
         </div>
@@ -136,24 +136,38 @@ export function BookmarksSection() {
             <button
               onClick={() => setStarredOnly((v) => !v)}
               aria-pressed={starredOnly}
-              className={cn('h-10 shrink-0 rounded-full px-4 text-[0.86rem] font-medium transition-colors', starredOnly ? 'bg-accent text-accent-fg' : 'bg-[var(--line)] text-ink-2 hover:text-ink')}
+              className={cn('h-10 pointer-coarse:h-11 shrink-0 rounded-full px-4 text-[0.86rem] font-medium transition-colors', starredOnly ? 'bg-accent text-accent-fg' : 'bg-[var(--line)] text-ink-2 hover:text-ink')}
             >
               Starred
             </button>
           </div>
-          {tags.length > 0 && (
-            <ul className="flex flex-wrap gap-1.5" aria-label="Filter by tag">
+          {(tags.length > 0 || filtering) && (
+            <ul className="flex flex-wrap items-center gap-1.5" aria-label="Filter by tag">
               {tags.map((t) => (
                 <li key={t.tag}>
                   <button
                     onClick={() => setTag(activeTag === t.tag ? null : t.tag)}
                     aria-pressed={activeTag === t.tag}
-                    className={cn('rounded-full px-3 py-1 text-[0.8rem] font-medium transition-colors', activeTag === t.tag ? 'bg-accent text-accent-fg' : 'bg-[var(--line)] text-ink-2 hover:text-ink')}
+                    className={cn('rounded-full px-3 py-1 text-[0.8rem] font-medium transition-colors pointer-coarse:py-2.5', activeTag === t.tag ? 'bg-accent text-accent-fg' : 'bg-[var(--line)] text-ink-2 hover:text-ink')}
                   >
                     #{t.tag} <span className="opacity-70">{t.count}</span>
                   </button>
                 </li>
               ))}
+              {filtering && (
+                <li>
+                  <button
+                    onClick={() => {
+                      setQuery('')
+                      setTag(null)
+                      setStarredOnly(false)
+                    }}
+                    className="px-2 py-1 text-[0.82rem] font-medium text-accent hover:underline pointer-coarse:py-2.5"
+                  >
+                    Clear all
+                  </button>
+                </li>
+              )}
             </ul>
           )}
         </div>
@@ -165,7 +179,13 @@ export function BookmarksSection() {
         ) : live.length === 0 ? (
           <EmptyState compact icon={<LibraryIcon />} title="Nothing saved yet" body="Paste a link above to keep it close. It is saved on this device straight away, even offline." />
         ) : shown.length === 0 ? (
-          <EmptyState compact icon={<SearchIcon />} title="No bookmarks match" body={filtering ? 'Try a different word, or clear the filters.' : 'Nothing to show.'} />
+          <EmptyState
+            compact
+            icon={<SearchIcon />}
+            title="No bookmarks match"
+            body={filtering ? 'Try a different word, or clear the filters.' : 'Nothing to show.'}
+            action={filtering ? <Button size="sm" variant="glass" onClick={() => { setQuery(''); setTag(null); setStarredOnly(false) }}>Clear all</Button> : undefined}
+          />
         ) : (
           <ul>
             <AnimatePresence initial={false}>

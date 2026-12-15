@@ -31,7 +31,7 @@ const MESSAGES: Record<string, string> = {
   'auth/not-configured': 'Sanctuary is not connected to Firebase yet. Add your configuration to continue.',
 }
 
-export const FALLBACK_AUTH_MESSAGE = 'Something went wrong on our side. Please try again in a moment.'
+export const FALLBACK_AUTH_MESSAGE = 'We could not finish that just now. Please check your connection and try again in a moment.'
 
 export function friendlyAuthMessage(code: string | undefined): string {
   if (!code) return FALLBACK_AUTH_MESSAGE

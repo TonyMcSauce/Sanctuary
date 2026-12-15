@@ -503,3 +503,29 @@
     padding-bottom: 0;
   }
 }
+
+/*
+  On a touch screen, text fields are at least 16px (iPhone zooms the page in on anything smaller) and 44px tall.
+  Unlayered on purpose, so it wins over the size utilities on each field.
+*/
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+  select,
+  textarea {
+    font-size: max(1rem, 16px);
+  }
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+  select {
+    min-height: 2.75rem;
+  }
+}
+
+/* The phone's bottom bar is solid: nothing shows through it. */
+@media (max-width: 767.98px) {
+  .tab-bar {
+    background: var(--surface-strong);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: 1px solid var(--line-strong);
+  }
+}
