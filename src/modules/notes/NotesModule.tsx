@@ -190,7 +190,17 @@ function EditorRoute({ onLeaving }: { onLeaving: (leaving: boolean) => void }) {
   }, [])
 
   if (!ready) return <div className="skeleton m-6 h-40 rounded-3xl" />
-  if (!note) return <EmptyState icon={<NotesIcon />} title="This note is not here" body="It may have been deleted for good, or it belongs to another account." />
+  if (!note)
+    return (
+      <div className="grid flex-1 place-items-center p-8">
+        <EmptyState
+          icon={<NotesIcon />}
+          title="This note is no longer here"
+          body="It may have been deleted on another device, or it belongs to another account. Nothing else was affected."
+          action={<Button onClick={() => navigate(back, { replace: true })}>Back to your notes</Button>}
+        />
+      </div>
+    )
   const trashed = !!note.deleted_at
 
   /** Saves what has been typed, shows it is safe, then slides the note away. Nothing is lost if this is interrupted. */

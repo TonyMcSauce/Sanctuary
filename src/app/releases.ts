@@ -9,6 +9,13 @@ export interface Release {
 /** What changed, in plain words, newest release first. Add a line here with every version bump. */
 export const RELEASES: Release[] = [
   {
+    v: '0.10.5',
+    items: [
+      'If a note you have open is deleted on another device, you now get a clear message and a button back to your notes.',
+      'Folder names now have the full width. Add subfolder, Rename and Delete sit on their own line under the folder you chose.',
+    ],
+  },
+  {
     v: '0.10.4',
     items: ['Update now reliably refreshes the app, instead of leaving a spinner on the screen.'],
   },
