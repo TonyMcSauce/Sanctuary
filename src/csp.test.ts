@@ -11,4 +11,11 @@ describe('Content-Security-Policy', () => {
     const hash = `sha256-${createHash('sha256').update(inline[0]).digest('base64')}`
     expect(readFileSync(new URL('../public/_headers', import.meta.url), 'utf8')).toContain(`'${hash}'`)
   })
+
+  it('lets Sanctuary itself use the microphone, which voice notes need, and nobody else', () => {
+    const headers = readFileSync(new URL('../public/_headers', import.meta.url), 'utf8')
+    const policy = /Permissions-Policy:\s*(.+)/.exec(headers)?.[1] ?? ''
+    expect(policy).toContain('microphone=(self)')
+    expect(policy).not.toMatch(/microphone=\*/)
+  })
 })
