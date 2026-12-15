@@ -51,16 +51,14 @@ export function FilterRail({ tags, className, onNavigate }: { tags: { tag: strin
   const renderFolders = (parent: string | null, depth: number): React.ReactNode =>
     childrenOf(folders, parent).map((f: Folder) => (
       <div key={f.id}>
-        <div className="group flex items-center">
-          <div className="min-w-0 flex-1"><Row label={f.name} depth={depth} count={countIn(f.id)} active={folderId === f.id} onClick={() => go({ folder: f.id })} /></div>
-          {folderId === f.id && (
-            <span className="flex shrink-0 gap-0.5 pl-1">
-              <button className="rounded-md px-1.5 py-1 text-[0.72rem] text-ink-3 hover:text-ink" onClick={() => setAdding({ parent: f.id })}>+ Sub</button>
-              <button className="rounded-md px-1.5 py-1 text-[0.72rem] text-ink-3 hover:text-ink" onClick={() => { const n = window.prompt('Rename folder', f.name); if (n) void store.renameFolder(f.id, n) }}>Rename</button>
-              <button className="rounded-md px-1.5 py-1 text-[0.72rem] text-danger" onClick={() => { if (window.confirm(`Delete "${f.name}"? Its notes move up one level and are not deleted.`)) { void store.deleteFolder(f.id); go({}) } }}>Delete</button>
-            </span>
-          )}
-        </div>
+        <Row label={f.name} depth={depth} count={countIn(f.id)} active={folderId === f.id} onClick={() => go({ folder: f.id })} />
+        {folderId === f.id && (
+          <div className="flex flex-wrap gap-1 pb-1" style={{ paddingLeft: `${0.75 + depth * 0.9}rem` }}>
+            <button className="min-h-9 rounded-full px-3 text-[0.8rem] text-ink-2 hover:bg-white/60 hover:text-ink" onClick={() => setAdding({ parent: f.id })}>Add subfolder</button>
+            <button className="min-h-9 rounded-full px-3 text-[0.8rem] text-ink-2 hover:bg-white/60 hover:text-ink" onClick={() => { const n = window.prompt('Rename folder', f.name); if (n) void store.renameFolder(f.id, n) }}>Rename</button>
+            <button className="min-h-9 rounded-full px-3 text-[0.8rem] text-danger hover:bg-white/60" onClick={() => { if (window.confirm(`Delete "${f.name}"? Its notes move up one level and are not deleted.`)) { void store.deleteFolder(f.id); go({}) } }}>Delete</button>
+          </div>
+        )}
         {renderFolders(f.id, depth + 1)}
       </div>
     ))
