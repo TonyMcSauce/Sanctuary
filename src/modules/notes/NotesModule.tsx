@@ -6,6 +6,7 @@ import { Button, EmptyState, IconButton, Sheet, cn } from '@/ui'
 import { CheckIcon, ChevronLeftIcon, NotesIcon, PinIcon, PlusIcon } from '@/ui/icons'
 import { usePhone } from '@/ui/useMediaQuery'
 import { useKeyboardScreen } from './keyboardScreen'
+import { TrashToastHost } from './TrashToast'
 import { NoteEditor, type SaveState } from './NoteEditor'
 import { FilterRail } from './FilterRail'
 import { NoteAttachments } from '@/modules/library/files/NoteAttachments'
@@ -282,6 +283,7 @@ function Layout() {
         className={cn('glass w-full shrink-0 rounded-3xl p-4 md:w-80', editing ? 'hidden md:flex' : 'flex')}
       />
       {screen ? createPortal(panel, document.body) : panel}
+      <TrashToastHost />
       <Sheet open={sheet} onClose={() => setSheet(false)} title="Folders and tags">
         <FilterRail tags={tags} onNavigate={() => setSheet(false)} />
       </Sheet>

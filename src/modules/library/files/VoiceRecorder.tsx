@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Sheet, SheetActions } from '@/ui'
+import { Button, Sheet, SheetActions, cn } from '@/ui'
 import { MicIcon, StopIcon } from '@/ui/icons'
 import { formatSize } from './model'
 import { canRecordVoice, formatDuration, MAX_VOICE_SECONDS, micProblem, pickVoiceType, VOICE_BITS_PER_SECOND, voiceNoteName } from './voice'
@@ -23,8 +23,17 @@ export function VoiceRecorder({ open, onClose, onSave }: { open: boolean; onClos
   const timer = useRef<number | null>(null)
   const started = useRef(0)
   const cancelled = useRef(false)
+  const meter = useRef<HTMLDivElement>(null)
+  const audio = useRef<{ ctx: AudioContext; raf: number } | null>(null)
+  const [heard, setHeard] = useState(false)
+  const [quiet, setQuiet] = useState(false)
 
   const release = useCallback(() => {
+    if (audio.current) {
+      cancelAnimationFrame(audio.current.raf)
+      void audio.current.ctx.close().catch(() => undefined)
+      audio.current = null
+    }
     if (timer.current) window.clearInterval(timer.current)
     timer.current = null
     stream.current?.getTracks().forEach((t) => t.stop())
@@ -48,8 +57,41 @@ export function VoiceRecorder({ open, onClose, onSave }: { open: boolean; onClos
     return () => URL.revokeObjectURL(url)
   }, [take])
 
+  /** Draws what the microphone is hearing, so a person can see at once that it works. */
+  const listen = (media: MediaStream) => {
+    const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!Context) return
+    try {
+      const ctx = new Context()
+      const analyser = ctx.createAnalyser()
+      analyser.fftSize = 512
+      ctx.createMediaStreamSource(media).connect(analyser)
+      const data = new Uint8Array(analyser.fftSize)
+      const state = { ctx, raf: 0 }
+      let loud = false
+      const tick = () => {
+        analyser.getByteTimeDomainData(data)
+        let sum = 0
+        for (const v of data) sum += ((v - 128) / 128) ** 2
+        const level = Math.min(1, Math.sqrt(sum / data.length) * 4)
+        if (meter.current) meter.current.style.transform = `scaleX(${Math.max(0.03, level)})`
+        if (!loud && level > 0.06) {
+          loud = true
+          setHeard(true)
+        }
+        state.raf = requestAnimationFrame(tick)
+      }
+      audio.current = state
+      tick()
+    } catch {
+      // The meter is a nicety. Recording works without it.
+    }
+  }
+
   const start = async () => {
     setError(null)
+    setHeard(false)
+    setQuiet(false)
     forget()
     setConfirmDiscard(false)
     setPhase('asking')
@@ -57,6 +99,7 @@ export function VoiceRecorder({ open, onClose, onSave }: { open: boolean; onClos
     try {
       const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
       stream.current = media
+      listen(media)
       const type = pickVoiceType((t) => MediaRecorder.isTypeSupported(t))
       const rec = new MediaRecorder(media, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: VOICE_BITS_PER_SECOND })
       chunks.current = []
@@ -87,6 +130,7 @@ export function VoiceRecorder({ open, onClose, onSave }: { open: boolean; onClos
       timer.current = window.setInterval(() => {
         const s = Math.floor((Date.now() - started.current) / 1000)
         setSeconds(s)
+        if (s >= 3) setQuiet(true)
         if (s >= MAX_VOICE_SECONDS && rec.state === 'recording') rec.stop()
       }, 250)
     } catch (e) {
@@ -145,12 +189,20 @@ export function VoiceRecorder({ open, onClose, onSave }: { open: boolean; onClos
               </>
             )}
             {phase === 'recording' && (
-              <div className="flex flex-col items-center gap-3 py-2" role="status" aria-live="off">
+              <div className="flex flex-col items-center gap-3 py-2">
                 <p className="flex items-center gap-2 text-[0.88rem] text-ink-2">
                   <span aria-hidden className="size-2.5 animate-pulse rounded-full bg-danger" />
                   Recording
                 </p>
                 <p className="text-4xl font-semibold tabular-nums" aria-label={`${formatDuration(seconds)} recorded`}>{formatDuration(seconds)}</p>
+                <div className="w-full max-w-xs" aria-hidden>
+                  <div className="h-2 overflow-hidden rounded-full bg-[var(--line)]">
+                    <div ref={meter} className="h-full origin-left rounded-full bg-accent transition-transform duration-75" style={{ transform: 'scaleX(0.03)' }} />
+                  </div>
+                </div>
+                <p className={cn('text-[0.84rem]', heard ? 'text-ink-2' : quiet ? 'text-warn' : 'text-ink-3')} role="status" aria-live="polite">
+                  {heard ? 'Your microphone is working. It can hear you.' : quiet ? 'Nothing heard yet. Check that your microphone is not muted, then speak.' : 'Listening…'}
+                </p>
                 <Button icon={<StopIcon size={18} />} onClick={stop}>
                   Stop
                 </Button>
@@ -159,7 +211,7 @@ export function VoiceRecorder({ open, onClose, onSave }: { open: boolean; onClos
             {phase === 'review' && take && (
               <>
                 <p className="text-[0.9rem] text-ink-2">
-                  {formatDuration(seconds)} recorded, {formatSize(take.blob.size)}. Have a listen, then save it.
+                  {formatDuration(seconds)} recorded, {formatSize(take.blob.size)}. Press play to hear it back, then save it.
                 </p>
                 <audio controls src={take.url} className="w-full" />
                 {confirmDiscard && (
