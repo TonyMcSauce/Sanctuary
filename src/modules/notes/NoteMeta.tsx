@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button, IconButton, Sheet, cn } from '@/ui'
-import { PinIcon } from '@/ui/icons'
+import { InfoIcon, PinIcon } from '@/ui/icons'
 import { folderPath, liveFolders } from './model'
 import type { NotesStore } from './store'
 import type { Folder, Note } from './types'
@@ -24,7 +24,10 @@ export function NoteMeta({ note, folders, store, onGone }: { note: Note; folders
           </IconButton>
         </>
       )}
-      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>Details</Button>
+      <IconButton label="Note details" className="md:hidden" onClick={() => setOpen(true)}>
+        <InfoIcon size={20} className="text-ink-3" />
+      </IconButton>
+      <Button size="sm" variant="ghost" className="max-md:hidden" onClick={() => setOpen(true)}>Details</Button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Note details">
         <div className="flex flex-col gap-5">
           {!trashed && (

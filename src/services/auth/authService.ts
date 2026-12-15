@@ -7,6 +7,7 @@ import {
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  getRedirectResult,
   signInWithPopup,
   signInWithRedirect,
   signOut as firebaseSignOut,
@@ -84,6 +85,11 @@ export const authService: AuthService = {
         }
         throw error
       }
+    }),
+
+  finishRedirect: () =>
+    guarded(async (auth) => {
+      await getRedirectResult(auth)
     }),
 
   signOut: () => guarded((auth) => firebaseSignOut(auth)),

@@ -9,6 +9,30 @@ export interface Release {
 /** What changed, in plain words, newest release first. Add a line here with every version bump. */
 export const RELEASES: Release[] = [
   {
+    v: '0.10.1',
+    items: [
+      'Fields no longer zoom the page when you tap them on an iPhone, and they are easier to hit.',
+      'Your bottom bar is solid, and long folder names and emails wrap instead of being cut off.',
+      'Empty lists now offer a next step, and Clear all is there whenever a filter hides something.',
+      'Buttons that are not ready yet tell you why.',
+    ],
+  },
+  {
+    v: '0.10.0',
+    items: [
+      'Writing a note on your phone is calmer. The page stays still when the keyboard opens, and the editor simply makes room.',
+      'The long scrolling toolbar is gone. A short bar above the keyboard has the tools you reach for most, and More has the rest.',
+      'Tap Save and close when you are done. You will see your note is safe before it slides away.',
+    ],
+  },
+  {
+    v: '0.9.1',
+    items: [
+      'Signing in with Google from the app on your home screen is fixed for iPhone and iPad.',
+      'If sign in does not finish, Sanctuary now tells you why instead of returning quietly to the login page.',
+    ],
+  },
+  {
     v: '0.9.0',
     items: [
       'Record a voice note from a note or from your Library. Listen back before you keep it.',

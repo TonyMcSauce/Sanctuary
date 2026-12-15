@@ -87,8 +87,8 @@ export function SettingsPage() {
             <div className="mb-5 flex items-center gap-4">
               <span className="btn-accent grid size-16 shrink-0 place-items-center rounded-full text-[1.5rem] font-semibold text-accent-fg">{initial}</span>
               <div className="min-w-0">
-                <p className="display truncate text-[1.4rem]">{user?.displayName || 'Your account'}</p>
-                <p className="truncate text-[0.9rem] text-ink-3">{user?.email}</p>
+                <p className="display text-[1.4rem] leading-tight [overflow-wrap:anywhere]">{user?.displayName || 'Your account'}</p>
+                <p className="text-[0.9rem] text-ink-3 [overflow-wrap:anywhere]">{user?.email}</p>
               </div>
             </div>
             <div className="flex items-end gap-3 pb-4">

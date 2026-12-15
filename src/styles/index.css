@@ -154,6 +154,13 @@
     overscroll-behavior: none;
   }
 
+  /* While the note editor is open on a phone the page behind never scrolls or rubber bands. */
+  html[data-note-editing],
+  html[data-note-editing] body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   body {
     margin: 0;
     min-height: 100dvh;
@@ -470,3 +477,55 @@
 .note-editor th, .note-editor td { border: 1px solid var(--line-strong); padding: 0.45rem 0.65rem; vertical-align: top; }
 .note-editor th { background: var(--line); text-align: left; font-weight: 600; }
 .note-editor .selectedCell { background: var(--accent-soft); }
+
+/*
+  The note editor on a phone is a screen of its own, fixed to the part of the display the person can see. The
+  keyboard makes it shorter instead of pushing the page. The variables are kept up to date by useKeyboardScreen.
+*/
+@media (max-width: 767.98px) {
+  .note-screen {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--vvt, 0px);
+    height: var(--vvh, 100dvh);
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-top: var(--safe-top);
+    padding-bottom: var(--safe-bottom);
+    background: var(--surface-strong);
+    overscroll-behavior: none;
+  }
+  /* The keyboard covers the home indicator, so its safe area is not needed while typing. */
+  html[data-keyboard='open'] .note-screen {
+    padding-bottom: 0;
+  }
+}
+
+/*
+  On a touch screen, text fields are at least 16px (iPhone zooms the page in on anything smaller) and 44px tall.
+  Unlayered on purpose, so it wins over the size utilities on each field.
+*/
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+  select,
+  textarea {
+    font-size: max(1rem, 16px);
+  }
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+  select {
+    min-height: 2.75rem;
+  }
+}
+
+/* The phone's bottom bar is solid: nothing shows through it. */
+@media (max-width: 767.98px) {
+  .tab-bar {
+    background: var(--surface-strong);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: 1px solid var(--line-strong);
+  }
+}

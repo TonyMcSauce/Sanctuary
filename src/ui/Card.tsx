@@ -43,12 +43,13 @@ export function CardHeader({ icon, title, action }: { icon?: ReactNode; title: s
 }
 
 /** A calm, honest empty state. Never fake content. Compact ones sit left, in line with the list they stand in for. */
-export function EmptyState({ icon, title, body, compact }: { icon: ReactNode; title: string; body: string; compact?: boolean }) {
+export function EmptyState({ icon, title, body, compact, action }: { icon: ReactNode; title: string; body: string; compact?: boolean; action?: ReactNode }) {
   if (compact)
     return (
       <div className="py-1">
         <p className="text-[0.95rem] font-medium">{title}</p>
         <p className="mt-0.5 max-w-[34ch] text-[0.86rem] leading-relaxed text-ink-3">{body}</p>
+        {action && <div className="mt-3">{action}</div>}
       </div>
     )
   return (
@@ -56,6 +57,7 @@ export function EmptyState({ icon, title, body, compact }: { icon: ReactNode; ti
       <span className="text-ink-3">{icon}</span>
       <p className="text-[0.95rem] font-medium">{title}</p>
       <p className="max-w-[26ch] text-[0.85rem] leading-relaxed text-ink-3">{body}</p>
+      {action}
     </div>
   )
 }

@@ -152,7 +152,7 @@ function FileForm({ file, store, waiting, onClose, onDelete, attachedTo, onDetac
         <Button type="button" variant="danger" icon={<TrashIcon size={18} />} onClick={onDelete}>
           Delete
         </Button>
-        <Button type="submit" disabled={!name.trim()}>
+        <Button type="submit" disabled={!name.trim()} why="A file needs a name">
           Save details
         </Button>
       </SheetActions>

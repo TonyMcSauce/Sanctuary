@@ -192,7 +192,7 @@ export function FilesView({ files, waiting, ready, error, store, online, cloudMe
                 ))}
                 {filtering && (
                   <li>
-                    <button onClick={clearFilters} className="px-2 py-1 text-[0.82rem] font-medium text-accent hover:underline">
+                    <button onClick={clearFilters} className="px-2 py-1 text-[0.82rem] font-medium text-accent hover:underline pointer-coarse:py-2.5">
                       Clear all
                     </button>
                   </li>

@@ -19,7 +19,7 @@ export function VaultCard() {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
   const hasVault = status === 'locked' || status === 'unlocked'
-  const fail = (e: unknown) => setMessage({ ok: false, text: e instanceof VaultCryptoError && e.reason === 'wrong-secret' ? 'That passphrase did not open the vault.' : e instanceof Error ? e.message : 'Something went wrong. Please try again.' })
+  const fail = (e: unknown) => setMessage({ ok: false, text: e instanceof VaultCryptoError && e.reason === 'wrong-secret' ? 'That passphrase did not open the vault.' : e instanceof Error ? e.message : 'The vault could not finish that. Please check your connection and try again.' })
   const close = () => { setPanel('none'); setCurrent(''); setNext('') }
 
   const changePassphrase = async (e: React.FormEvent) => {

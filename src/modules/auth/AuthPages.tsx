@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/app/AuthProvider'
 import { Button, Field } from '@/ui'
@@ -76,6 +76,10 @@ function Divider() {
 
 function GoogleButton({ onError }: { onError: (m: string) => void }) {
   const [busy, setBusy] = useState(false)
+  // Coming back from Google by redirect: if sign in did not finish, say why instead of showing a silent login page.
+  useEffect(() => {
+    authService.finishRedirect().catch((e) => onError(toAuthError(e).message))
+  }, [])
   return (
     <Button
       type="button"
@@ -204,6 +208,7 @@ export function SignupPage() {
         <Field label="Password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" required />
         <StrengthMeter password={password} />
         <Field label="Confirm password" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={mismatch} required />
+        <p className="text-center text-[0.8rem] leading-snug text-ink-3">Your notes are saved on this device first. Your vault is encrypted before it leaves it.</p>
         <Button type="submit" size="lg" block loading={busy}>
           Create account
         </Button>
