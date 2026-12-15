@@ -9,6 +9,14 @@ export interface Release {
 /** What changed, in plain words, newest release first. Add a line here with every version bump. */
 export const RELEASES: Release[] = [
   {
+    v: '0.10.0',
+    items: [
+      'Writing a note on your phone is calmer. The page stays still when the keyboard opens, and the editor simply makes room.',
+      'The long scrolling toolbar is gone. A short bar above the keyboard has the tools you reach for most, and More has the rest.',
+      'Tap Save and close when you are done. You will see your note is safe before it slides away.',
+    ],
+  },
+  {
     v: '0.9.1',
     items: [
       'Signing in with Google from the app on your home screen is fixed for iPhone and iPad.',

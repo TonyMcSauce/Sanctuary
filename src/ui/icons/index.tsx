@@ -265,3 +265,34 @@ export const StopIcon = (p: IconProps) => (
     <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" />
   </svg>
 )
+export const MoreIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="5.5" cy="12" r="1.4" />
+    <circle cx="12" cy="12" r="1.4" />
+    <circle cx="18.5" cy="12" r="1.4" />
+  </svg>
+)
+export const BulletListIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="5" cy="7" r="1.2" />
+    <circle cx="5" cy="12" r="1.2" />
+    <circle cx="5" cy="17" r="1.2" />
+    <path d="M10 7h9M10 12h9M10 17h9" />
+  </svg>
+)
+export const ChecklistIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="m4 7 1.6 1.6L8.5 5.5M4 16.5l1.6 1.6 2.9-3.1M11.5 7h8M11.5 16.5h8" />
+  </svg>
+)
+export const UndoIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M9 6 4.5 10.5 9 15M5 10.5h9.5a4.5 4.5 0 0 1 0 9H11" />
+  </svg>
+)
+export const InfoIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 11v5M12 8.2v.1" />
+  </svg>
+)

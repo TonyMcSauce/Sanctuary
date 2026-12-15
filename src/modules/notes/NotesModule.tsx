@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Navigate, Route, Routes, useMatch, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button, EmptyState, IconButton, Sheet, cn } from '@/ui'
-import { ChevronLeftIcon, NotesIcon, PinIcon, PlusIcon } from '@/ui/icons'
+import { CheckIcon, ChevronLeftIcon, NotesIcon, PinIcon, PlusIcon } from '@/ui/icons'
+import { usePhone } from '@/ui/useMediaQuery'
+import { useKeyboardScreen } from './keyboardScreen'
 import { NoteEditor, type SaveState } from './NoteEditor'
 import { FilterRail } from './FilterRail'
 import { NoteAttachments } from '@/modules/library/files/NoteAttachments'
@@ -123,52 +127,135 @@ function ListPane({ onOpenFilters, className }: { onOpenFilters: () => void; cla
 function SaveLabel({ state }: { state: SaveState }) {
   const text = state === 'saving' ? 'Saving…' : state === 'conflict' ? 'Kept as a separate copy' : 'Saved'
   return (
-    <span className={cn('whitespace-nowrap text-[0.78rem]', state === 'conflict' ? 'text-warn' : 'text-ink-3')} role="status" title="Saved on this device">
-      {text}
-      {state === 'saved' && <span className="hidden sm:inline"> on this device</span>}
+    <span className={cn('block truncate whitespace-nowrap text-[0.78rem]', state === 'conflict' ? 'text-warn' : 'text-ink-3')} role="status" title="Saved on this device">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={state}
+          className="inline-block"
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.14 }}
+        >
+          {text}
+          {state === 'saved' && <span className="hidden sm:inline"> on this device</span>}
+        </motion.span>
+      </AnimatePresence>
     </span>
   )
 }
 
-function EditorRoute() {
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+type ClosePhase = 'idle' | 'saving' | 'saved'
+
+function EditorRoute({ onLeaving }: { onLeaving: (leaving: boolean) => void }) {
   const { noteId = '' } = useParams()
   const { allNotes, folders, store, ready, remoteRev } = useNotes()
   const [, search] = useNotesFilter()
   const navigate = useNavigate()
+  const reduce = useReducedMotion()
   const [saveState, setSaveState] = useState<SaveState>('saved')
+  const [phase, setPhase] = useState<ClosePhase>('idle')
+  const flushRef = useRef<(() => Promise<unknown>) | null>(null)
+  const alive = useRef(true)
   const note = allNotes.find((n) => n.id === noteId)
   const back = `/notes${search}`
 
   useEffect(() => setSaveState('saved'), [noteId])
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
 
   if (!ready) return <div className="skeleton m-6 h-40 rounded-3xl" />
   if (!note) return <EmptyState icon={<NotesIcon />} title="This note is not here" body="It may have been deleted for good, or it belongs to another account." />
   const trashed = !!note.deleted_at
 
+  /** Saves what has been typed, shows it is safe, then slides the note away. Nothing is lost if this is interrupted. */
+  const saveAndClose = async () => {
+    if (phase !== 'idle') return
+    setPhase('saving')
+    await flushRef.current?.()
+    ;(document.activeElement as HTMLElement | null)?.blur?.()
+    setPhase('saved')
+    await pause(reduce ? 120 : 420)
+    if (!alive.current) return
+    onLeaving(true)
+    await pause(reduce ? 0 : 240)
+    if (alive.current) navigate(back)
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1 border-b border-line px-3 py-2 md:px-5">
-        <IconButton label="Back to notes" className="lg:hidden" onClick={() => navigate(back)}><ChevronLeftIcon /></IconButton>
+      <div className="flex items-center gap-0.5 border-b border-line px-2 py-2 md:gap-1 md:px-5">
+        <IconButton label="Save and go back to notes" className="max-md:hidden lg:hidden" onClick={() => (trashed ? navigate(back) : void saveAndClose())}><ChevronLeftIcon /></IconButton>
         <div className="min-w-0 flex-1 px-1"><SaveLabel state={saveState} /></div>
         {!trashed && <NoteAttachments noteId={note.id} />}
         <NoteMeta note={note} folders={folders} store={store} onGone={() => navigate(back)} />
+        {!trashed && (
+          <Button
+            size="sm"
+            className="ml-1 shrink-0 max-md:px-3.5"
+            aria-label="Save and close"
+            loading={phase === 'saving'}
+            icon={phase === 'saved' ? <CheckIcon size={17} /> : undefined}
+            onClick={() => void saveAndClose()}
+            disabled={phase === 'saved'}
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span key={phase} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: 0.12 }}>
+                {phase === 'saved' ? 'Saved' : phase === 'saving' ? 'Saving' : 'Save and close'}
+              </motion.span>
+            </AnimatePresence>
+          </Button>
+        )}
       </div>
+      {saveState === 'conflict' && (
+        <p className="bg-[color-mix(in_oklab,var(--warn)_14%,transparent)] px-5 py-2 text-[0.84rem] text-warn md:hidden" role="status">
+          Another device changed this note, so your edit was kept as a separate copy.
+        </p>
+      )}
       {trashed && (
         <div className="flex items-center justify-between gap-3 bg-[var(--line)] px-5 py-2.5 text-[0.88rem]" role="status">
           <span>This note is in Trash.</span>
           <Button size="sm" variant="glass" onClick={() => void store.restoreNote(note.id)}>Restore</Button>
         </div>
       )}
-      <NoteEditor key={`${note.id}:${remoteRev[note.id] ?? 0}`} store={store} note={note} readOnly={trashed} onSaveState={setSaveState} />
+      <NoteEditor key={`${note.id}:${remoteRev[note.id] ?? 0}`} store={store} note={note} readOnly={trashed} onSaveState={setSaveState} dock flushRef={flushRef} />
     </div>
   )
 }
 
 function Layout() {
   const editing = !!useMatch('/notes/:noteId')
+  const phone = usePhone()
+  const screen = editing && phone
   const [sheet, setSheet] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const { notes } = useNotes()
   const tags = useMemo(() => allTags(notes), [notes])
+  useKeyboardScreen(screen)
+  useEffect(() => {
+    if (!editing) setLeaving(false)
+  }, [editing])
+
+  const panel = (
+    <motion.div
+      className={screen ? 'note-screen' : cn('glass min-w-0 flex-1 flex-col overflow-hidden rounded-3xl', editing ? 'flex' : 'hidden md:flex')}
+      initial={screen ? { opacity: 0, y: 28 } : false}
+      animate={screen ? (leaving ? { opacity: 0, y: 36 } : { opacity: 1, y: 0 }) : undefined}
+      transition={leaving ? { duration: 0.22, ease: 'easeIn' } : { type: 'spring', stiffness: 340, damping: 34 }}
+    >
+      <Routes>
+        <Route index element={<div className="grid flex-1 place-items-center p-8"><EmptyState icon={<NotesIcon />} title="Pick a note or start a new one" body="Everything you write is saved on this device as you type." /></div>} />
+        <Route path=":noteId" element={<EditorRoute onLeaving={setLeaving} />} />
+        <Route path="*" element={<Navigate to="/notes" replace />} />
+      </Routes>
+    </motion.div>
+  )
   return (
     <div className={cn('flex min-h-[28rem] gap-4 md:h-[calc(100dvh-6rem)]', editing ? 'h-[calc(100dvh-1.5rem)] pt-[var(--safe-top)]' : 'h-[calc(100dvh-5.5rem)]')}>
       <FilterRail tags={tags} className="glass hidden w-60 shrink-0 rounded-3xl p-3 xl:flex" />
@@ -176,13 +263,7 @@ function Layout() {
         onOpenFilters={() => setSheet(true)}
         className={cn('glass w-full shrink-0 rounded-3xl p-4 md:w-80', editing ? 'hidden md:flex' : 'flex')}
       />
-      <div className={cn('glass min-w-0 flex-1 flex-col overflow-hidden rounded-3xl', editing ? 'flex' : 'hidden md:flex')}>
-        <Routes>
-          <Route index element={<div className="grid flex-1 place-items-center p-8"><EmptyState icon={<NotesIcon />} title="Pick a note or start a new one" body="Everything you write is saved on this device as you type." /></div>} />
-          <Route path=":noteId" element={<EditorRoute />} />
-          <Route path="*" element={<Navigate to="/notes" replace />} />
-        </Routes>
-      </div>
+      {screen ? createPortal(panel, document.body) : panel}
       <Sheet open={sheet} onClose={() => setSheet(false)} title="Folders and tags">
         <FilterRail tags={tags} onNavigate={() => setSheet(false)} />
       </Sheet>
