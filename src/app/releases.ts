@@ -9,6 +9,10 @@ export interface Release {
 /** What changed, in plain words, newest release first. Add a line here with every version bump. */
 export const RELEASES: Release[] = [
   {
+    v: '0.10.4',
+    items: ['Update now reliably refreshes the app, instead of leaving a spinner on the screen.'],
+  },
+  {
     v: '0.10.3',
     items: [
       'Voice notes now play back properly, so you can listen before you save, and a live meter shows your microphone is hearing you.',
